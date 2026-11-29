@@ -41,6 +41,9 @@ export type Evaluation = Scores & {
   avg: number | null;
   notes: string | null;
   weather: null | { highF: number; lowF: number; precipIn: number; uvIndex: number };
+  // set by edits saved in /admin (lib/cultivar-edits.ts), never by the import
+  photos?: string[];     // uploaded photo files, in order
+  hidePhoto?: boolean;   // the spreadsheet's photo for this round taken out
 };
 
 export type Award = {
@@ -111,6 +114,16 @@ export const latestMirroredImage = (c: Cultivar): TrialImage | undefined =>
 
 export const imageForDate = (c: Cultivar, date: string): TrialImage | undefined =>
   c.images.find((i) => i.date === date);
+
+// every photo of one round that can be shown, in order
+export const imagesForDate = (c: Cultivar, date: string): TrialImage[] =>
+  c.images.filter((i) => i.date === date && i.mirrored);
+
+// Where to load a photo from. Normally the site's own copy; the browser-only admin demo
+// keeps its uploads in this browser instead and registers them here (lib/admin-demo.ts).
+const localPhotos = new Map<string, string>();
+export const setLocalPhoto = (path: string, url: string) => { localPhotos.set(path, url); };
+export const photoSrc = (path: string) => localPhotos.get(path) ?? withBase(path);
 
 export const getEvaluations = (id: string) =>
   evaluations.filter((e) => e.cultivarId === id).sort((a, b) => b.date.localeCompare(a.date));

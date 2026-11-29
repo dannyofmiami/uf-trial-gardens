@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
-  cultivars, facets, fmtDate, getEvaluations, trialHref, withBase, CATEGORIES, SCALE,
+  cultivars, facets, fmtDate, getEvaluations, photoSrc, trialHref, CATEGORIES, SCALE,
   type Cultivar, type Evaluation,
 } from '@/lib/data';
 import {
@@ -14,6 +14,7 @@ import { LIGHT_EXPOSURES, newTrialId, trialKey } from '@/lib/cultivar-validate.m
 import { AvgBadge } from '@/components/Ui';
 import { ADMIN_DEMO } from '@admin-demo';
 import { call, errorText, Field, inputClass } from '@/components/admin/shared';
+import RoundPhotos from '@/components/admin/RoundPhotos';
 
 // Edit any trial's details and rounds. For spreadsheet trials only the differences are saved
 // (see lib/cultivar-edits.ts), so "restore" is always possible. Trials added here (a cultivar
@@ -163,6 +164,11 @@ export default function CultivarEditor({ token, onSignOut }: { token: string; on
     setErrors(({ newRound: _, ...rest }) => rest);
     setStatus(null);
   };
+  // functional, so photos finishing their upload one after another all land in the list
+  const setPhotos = (date: string, update: (list: string[]) => string[]) => {
+    setDraft((d) => d && { ...d, evals: d.evals.map((e) => (e.date === date ? { ...e, photos: update(e.photos ?? []) } : e)) });
+    setStatus(null);
+  };
   const removeRound = (date: string) => {
     setDraft((d) => d && { ...d, evals: d.evals.filter((e) => e.date !== date) });
     setStatus(null);
@@ -248,7 +254,7 @@ export default function CultivarEditor({ token, onSignOut }: { token: string; on
   const removedSheetRounds = isAdded ? [] : original.evals.filter((o) => !draft.evals.some((d) => d.date === o.date));
   const colors = [...COLORS, ...facets.colors.filter((c) => !COLORS.includes(c))];
   if (draft.fields.flowerColor && !colors.includes(draft.fields.flowerColor)) colors.push(draft.fields.flowerColor);
-  const thumb = [...base.images].reverse().find((i) => i.mirrored);
+  const thumb = [...(isAdded ? base : applyToCultivar(base, selectedEdit)).images].reverse().find((i) => i.mirrored);
 
   return (
     <div className="grid gap-8 lg:grid-cols-[17rem_minmax(0,1fr)]">
@@ -312,7 +318,7 @@ export default function CultivarEditor({ token, onSignOut }: { token: string; on
         <div className="flex flex-wrap items-center gap-4 border border-line bg-white p-4">
           {thumb ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={withBase(thumb.thumb ?? thumb.local)} alt="" className="h-16 w-16 object-cover" />
+            <img src={photoSrc(thumb.thumb ?? thumb.local)} alt="" className="h-16 w-16 object-cover" />
           ) : <span className="h-16 w-16 bg-ground" />}
           <div className="min-w-0 flex-1">
             <h2 className="font-display text-2xl font-bold leading-tight">{draft.fields.name || base.name || 'New trial'}</h2>
@@ -402,7 +408,8 @@ export default function CultivarEditor({ token, onSignOut }: { token: string; on
           <Panel title="Evaluation rounds">
             <p className="-mt-2 text-sm text-muted">
               Scores run from 1 (unacceptable) to 5 (excellent) in half steps. The round&rsquo;s
-              average updates as you go. Adding or replacing photos comes with batch upload.
+              average updates as you go. Each round can have up to 5 photos: take them with the
+              camera or choose saved ones. They show on the public page once you save.
             </p>
             {draft.evals.length === 0 && (
               <p className="border border-dashed border-line p-4 text-sm text-muted">No rounds yet. Add the first one below.</p>
@@ -415,7 +422,10 @@ export default function CultivarEditor({ token, onSignOut }: { token: string; on
                 round={e}
                 original={isAdded ? undefined : original.evals.find((o) => o.date === e.date)}
                 errors={errors}
+                token={token}
+                onSignOut={onSignOut}
                 onChange={(patch) => setRound(e.date, patch)}
+                onPhotos={(update) => setPhotos(e.date, update)}
                 onRemove={() => removeRound(e.date)}
               />
             ))}
@@ -548,13 +558,19 @@ function Choice({ legend, name, value, options, onChange, error }: {
   );
 }
 
-function RoundCard({ c, index, round, original, errors, onChange, onRemove }: {
+function RoundCard({ c, index, round, original, errors, token, onSignOut, onChange, onPhotos, onRemove }: {
   c: Cultivar; index: number; round: Evaluation; errors: Errors;
   original: Evaluation | undefined;   // the spreadsheet's round; none for an added round
+  token: string;
+  onSignOut: (message?: string) => void;
   onChange: (patch: Partial<Evaluation>) => void;
+  onPhotos: (update: (list: string[]) => string[]) => void;
   onRemove: () => void;
 }) {
-  const img = c.images.find((i) => i.date === round.date && i.mirrored);
+  // the spreadsheet's photo comes from the built data; added trials have none
+  const sheetPhoto = useContext(AddedContext)
+    ? undefined
+    : cultivars.find((x) => x.id === c.id)?.images.find((i) => i.date === round.date && i.mirrored);
   const scoresChanged = !original || CATEGORIES.some((cat) => round[cat.key] !== original[cat.key]);
   const avg = scoresChanged ? roundAverage(round) : round.avg;
   const id = (k: string) => `r-${round.date}-${k}`;
@@ -562,14 +578,6 @@ function RoundCard({ c, index, round, original, errors, onChange, onRemove }: {
   return (
     <article aria-label={`Round ${index + 1}, ${fmtDate(round.date)}`} className="border border-line">
       <header className="flex items-center gap-3 border-b border-line bg-ground px-3 py-2">
-        {img ? (
-          <a href={withBase(img.local)} target="_blank" rel="noreferrer" title="Open the full photo">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={withBase(img.thumb ?? img.local)} alt={`${c.name}, ${fmtDate(round.date)}`} className="h-14 w-14 object-cover" />
-          </a>
-        ) : (
-          <span className="grid h-14 w-14 place-items-center bg-white text-center text-[0.75rem] leading-tight text-muted">No photo</span>
-        )}
         <div className="min-w-0 flex-1">
           <p className="font-sans text-[0.8125rem] uppercase tracking-[.05em] text-muted">Round {index + 1}</p>
           <p className="font-semibold">{fmtDate(round.date)}</p>
@@ -615,7 +623,21 @@ function RoundCard({ c, index, round, original, errors, onChange, onRemove }: {
           );
         })}
         <div className="sm:col-span-2">
-          <Field id={id('notes')} label="Notes" hint="optional, shown with this round's photo" error={errors[`${round.date}.notes`]}>
+          <RoundPhotos
+            cultivarId={c.id}
+            label={fmtDate(round.date)}
+            sheetPhoto={sheetPhoto}
+            photos={round.photos ?? []}
+            hidePhoto={!!round.hidePhoto}
+            token={token}
+            onPhotos={onPhotos}
+            onHide={(hidden) => onChange({ hidePhoto: hidden })}
+            onSignOut={onSignOut}
+          />
+          {errors[`${round.date}.photos`] && <p className={`mt-1 ${errorText}`}>{errors[`${round.date}.photos`]}</p>}
+        </div>
+        <div className="sm:col-span-2">
+          <Field id={id('notes')} label="Notes" hint="optional, shown with this round's photos" error={errors[`${round.date}.notes`]}>
             <textarea
               id={id('notes')} rows={2} maxLength={500}
               value={round.notes ?? ''}

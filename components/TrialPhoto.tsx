@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import {
-  withBase, latestMirroredImage, fmtDate, type Cultivar, type TrialImage,
+  photoSrc, latestMirroredImage, fmtDate, type Cultivar, type TrialImage,
 } from '@/lib/data';
 
 type Variant = 'card' | 'detail' | 'round';
@@ -60,7 +60,7 @@ export default function TrialPhoto(props: {
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
-      src={withBase(urls[attempt])}
+      src={photoSrc(urls[attempt])}
       alt={`${c.name} (${c.genus}) growing in the trial beds at Homestead${img ? `, photographed ${fmtDate(img.date)}` : ''}`}
       loading="lazy"
       decoding="async"

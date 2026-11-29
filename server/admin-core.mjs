@@ -13,10 +13,15 @@
 //                                     whole trial added in /admin (see lib/cultivar-validate.mjs).
 //                                     An empty edit restores the sheet's values, or deletes an
 //                                     added trial.
+//   POST /photos/:id  (Bearer)      {type, photo, thumb} -> {file}: stores one round photo and its
+//                                     thumbnail (base64 JPEG or WebP, already resized in the
+//                                     browser). The photo only shows once a saved edit lists it.
 
-import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { validateBanner } from '../lib/banner-validate.mjs';
-import { isCultivarId, isEmptyEdit, validateCultivarEdit } from '../lib/cultivar-validate.mjs';
+import {
+  isCultivarId, isEmptyEdit, validateCultivarEdit, thumbName, PHOTO_MAX_BYTES, THUMB_MAX_BYTES,
+} from '../lib/cultivar-validate.mjs';
 
 export { validateBanner };
 
@@ -109,6 +114,19 @@ export function createAdminApi({ password, sessionSecret = '', store, now = () =
         await store.putEdits({ ...all, updatedAt });
         return json(200, saved);
       }
+      const photoFor = /^POST \/photos\/([^/]+)$/.exec(route)?.[1];
+      if (photoFor) {
+        if (!session) return json(401, { error: 'Your session has expired. Sign in again.' });
+        if (!isCultivarId(photoFor)) return json(404, { error: 'Not found.' });
+        const photo = readImage(parseJson(body), PHOTO_MAX_BYTES, THUMB_MAX_BYTES);
+        if (photo.error) return json(400, { error: photo.error });
+        if (!store.putPhoto) return json(501, { error: 'Photo upload isn’t set up here.' });
+        const file = `${randomUUID()}.${photo.ext}`;
+        // thumbnail first: a photo whose thumbnail failed would show as broken in lists
+        await store.putPhoto(photoFor, thumbName(file), photo.thumb, photo.type);
+        await store.putPhoto(photoFor, file, photo.photo, photo.type);
+        return json(200, { file });
+      }
       return json(404, { error: 'Not found.' });
     } catch (err) {
       if (err instanceof SyntaxError) return json(400, { error: 'Request body must be JSON.' });
@@ -118,6 +136,25 @@ export function createAdminApi({ password, sessionSecret = '', store, now = () =
   }
 
   return { handle };
+}
+
+// The upload is checked by its bytes, not the type it claims: only JPEG and WebP are kept,
+// so nothing that a browser would run (HTML, SVG) can be stored and served from /plants.
+const TYPES = { 'image/jpeg': 'jpg', 'image/webp': 'webp' };
+const isJpeg = (b) => b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
+const isWebp = (b) => b.length > 12 && b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP';
+function readImage(input, maxBytes, maxThumbBytes) {
+  const ext = TYPES[input.type];
+  if (!ext) return { error: 'Photos must be JPEG or WebP.' };
+  const decode = (v, max) => {
+    if (typeof v !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(v) || v.length > Math.ceil(max / 3) * 4) return null;
+    const b = Buffer.from(v, 'base64');
+    return b.length && b.length <= max && (ext === 'jpg' ? isJpeg(b) : isWebp(b)) ? b : null;
+  };
+  const photo = decode(input.photo, maxBytes);
+  const thumb = decode(input.thumb, maxThumbBytes);
+  if (!photo || !thumb) return { error: 'That photo couldn’t be read, or it’s too large.' };
+  return { ext, type: input.type, photo, thumb };
 }
 
 function parseJson(body) {

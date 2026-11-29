@@ -5,12 +5,15 @@
 // (so anyone who reads the site's code can find it), and a saved banner is kept in this
 // browser's localStorage, so only the person who saved it sees the change. Nothing here
 // is secure or shared. Remove it once the real admin API is hosted (server/admin-core.mjs).
+// Uploaded photos are kept in this browser's IndexedDB, since they're too big for localStorage.
 
 import { BANNER_PATH, type Banner } from '@/lib/banner';
 import { validateBanner } from '@/lib/banner-validate.mjs';
-import { isCultivarId, isEmptyEdit, validateCultivarEdit } from '@/lib/cultivar-validate.mjs';
+import {
+  isCultivarId, isEmptyEdit, validateCultivarEdit, photoPath, thumbName, PHOTO_MAX_BYTES,
+} from '@/lib/cultivar-validate.mjs';
 import type { EditsFile } from '@/lib/cultivar-edits';
-import { withBase } from '@/lib/data';
+import { setLocalPhoto, withBase } from '@/lib/data';
 
 export const ADMIN_DEMO = true;
 export const DEMO_PASSWORD = 'trial-gardens-demo';
@@ -35,6 +38,39 @@ export function demoCultivarEdits(): EditsFile | null {
   } catch {
     return null;
   }
+}
+
+// ---- photos: { path: data URL } in IndexedDB, registered with photoSrc() once loaded ----
+const PHOTO_DB = 'trial-gardens-demo-photos';
+const openDb = () => new Promise<IDBDatabase>((resolve, reject) => {
+  const req = indexedDB.open(PHOTO_DB, 1);
+  req.onupgradeneeded = () => req.result.createObjectStore('photos');
+  req.onsuccess = () => resolve(req.result);
+  req.onerror = () => reject(req.error);
+});
+async function putPhotos(entries: [string, string][]) {
+  const db = await openDb();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction('photos', 'readwrite');
+    for (const [path, url] of entries) tx.objectStore('photos').put(url, path);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+  for (const [path, url] of entries) setLocalPhoto(path, url);
+}
+let photosLoaded: Promise<void> | undefined;
+export function loadDemoPhotos(): Promise<void> {
+  photosLoaded ??= openDb().then((db) => new Promise<void>((resolve) => {
+    const req = db.transaction('photos').objectStore('photos').openCursor();
+    req.onsuccess = () => {
+      const cur = req.result;
+      if (!cur) return resolve();
+      setLocalPhoto(String(cur.key), String(cur.value));
+      cur.continue();
+    };
+    req.onerror = () => resolve();
+  })).catch(() => {});
+  return photosLoaded;
 }
 
 type Reply = { ok: boolean; status: number; data: any };
@@ -70,7 +106,27 @@ export async function demoCall(path: string, init: RequestInit & { token?: strin
     return reply(200, saved);
   }
   if (method === 'GET' && path === '/cultivars') {
+    await loadDemoPhotos();
     return reply(200, demoCultivarEdits() ?? { cultivars: {} });
+  }
+  const photoFor = /^\/photos\/([^/]+)$/.exec(path)?.[1];
+  if (method === 'POST' && photoFor) {
+    if (init.token !== DEMO_TOKEN) return reply(401, { error: 'Your session has expired. Sign in again.' });
+    if (!isCultivarId(photoFor)) return reply(404, { error: 'Not found.' });
+    const ext = ({ 'image/jpeg': 'jpg', 'image/webp': 'webp' } as Record<string, string>)[body.type];
+    if (!ext || typeof body.photo !== 'string' || typeof body.thumb !== 'string' || body.photo.length > PHOTO_MAX_BYTES * 1.4) {
+      return reply(400, { error: 'That photo couldn’t be read, or it’s too large.' });
+    }
+    const file = `${crypto.randomUUID()}.${ext}`;
+    try {
+      await putPhotos([
+        [photoPath(photoFor, file), `data:${body.type};base64,${body.photo}`],
+        [photoPath(photoFor, thumbName(file)), `data:${body.type};base64,${body.thumb}`],
+      ]);
+    } catch {
+      return reply(500, { error: 'This browser blocked saving the photo. Nothing was saved.' });
+    }
+    return reply(200, { file });
   }
   const id = /^\/cultivars\/([^/]+)$/.exec(path)?.[1];
   if (method === 'PUT' && id) {

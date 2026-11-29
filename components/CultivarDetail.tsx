@@ -1,9 +1,9 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
-  fmtDate, imageForDate, latestMirroredImage, withBase, CATEGORIES,
+  fmtDate, imageForDate, imagesForDate, latestMirroredImage, photoSrc, CATEGORIES,
   type Cultivar, type Evaluation, type TrialData,
 } from '@/lib/data';
 import { Section, ScoreBar, AvgBadge } from '@/components/Ui';
@@ -23,8 +23,23 @@ export default function CultivarDetail({
   const [selectedDate, setSelectedDate] = useState(
     latestMirroredImage(c)?.date ?? latest?.date,
   );
-  const heroImage = selectedDate ? imageForDate(c, selectedDate) : undefined;
+  // a round can have several photos; the hero shows one at a time
+  const heroImages = selectedDate ? imagesForDate(c, selectedDate) : [];
+  const [photoIndex, setPhotoIndex] = useState(0);
+  const shown = Math.min(photoIndex, Math.max(0, heroImages.length - 1));
+  const heroImage = heroImages[shown] ?? (selectedDate ? imageForDate(c, selectedDate) : undefined);
+  const step = (by: number) => setPhotoIndex((shown + by + heroImages.length) % heroImages.length);
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  // arrow keys page through a round's photos in the full-screen viewer
+  useEffect(() => {
+    if (!lightboxOpen || heroImages.length < 2) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowRight') step(1);
+      if (e.key === 'ArrowLeft') step(-1);
+    };
+    addEventListener('keydown', onKey);
+    return () => removeEventListener('keydown', onKey);
+  });
   const heroButton = useRef<HTMLButtonElement>(null);
   // whatever opened the viewer (hero photo or a round row) gets focus back on close
   const opener = useRef<HTMLElement | null>(null);
@@ -39,7 +54,8 @@ export default function CultivarDetail({
   // a round with a photo opens it full screen; one without just becomes the selection
   const openRound = (date: string, row: HTMLElement) => {
     setSelectedDate(date);
-    if (imageForDate(c, date)?.mirrored) openLightbox(row);
+    setPhotoIndex(0);
+    if (imagesForDate(c, date).length) openLightbox(row);
   };
 
   return (
@@ -61,7 +77,7 @@ export default function CultivarDetail({
                     ref={heroButton}
                     type="button"
                     onClick={(ev) => openLightbox(ev.currentTarget)}
-                    aria-label={`View larger photo of ${c.name}, ${fmtDate(heroImage.date)}`}
+                    aria-label={`View larger photo of ${c.name}, ${fmtDate(heroImage.date)}${heroImages.length > 1 ? `, photo ${shown + 1} of ${heroImages.length}` : ''}`}
                     className="block w-full cursor-zoom-in focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-uf-blue"
                   >
                     <TrialPhoto c={c} image={heroImage} className="aspect-[4/3] w-full" />
@@ -69,15 +85,42 @@ export default function CultivarDetail({
                   <PhotoLightbox
                     open={lightboxOpen}
                     onClose={closeLightbox}
-                    src={withBase(heroImage.local)}
+                    src={photoSrc(heroImage.local)}
                     alt={`${c.name} (${c.genus}), photographed ${fmtDate(heroImage.date)}`}
-                    caption={`${c.name} · ${fmtDate(heroImage.date)}`}
+                    caption={`${c.name} · ${fmtDate(heroImage.date)}${heroImages.length > 1 ? ` · ${shown + 1} of ${heroImages.length}` : ''}`}
                   >
+                    {heroImages.length > 1 && (
+                      // clicks outside the photo close the viewer, so these keep theirs
+                      <div className="mb-3 flex items-center justify-center gap-3" onClick={(e) => e.stopPropagation()}>
+                        <button type="button" onClick={() => step(-1)} className="min-h-11 border border-white/40 px-4 text-sm font-semibold hover:bg-white/10">
+                          ← Previous photo
+                        </button>
+                        <button type="button" onClick={() => step(1)} className="min-h-11 border border-white/40 px-4 text-sm font-semibold hover:bg-white/10">
+                          Next photo →
+                        </button>
+                      </div>
+                    )}
                     <PhotoFacts date={heroImage.date} e={evals.find((e) => e.date === heroImage.date)} />
                   </PhotoLightbox>
                 </>
               ) : (
                 <TrialPhoto c={c} image={heroImage} className="aspect-[4/3] w-full" />
+              )}
+              {heroImages.length > 1 && (
+                <div className="mt-2 flex gap-2" role="group" aria-label="Photos from this round">
+                  {heroImages.map((img, i) => (
+                    <button
+                      key={img.local}
+                      type="button"
+                      onClick={() => setPhotoIndex(i)}
+                      aria-label={`Show photo ${i + 1} of ${heroImages.length}`}
+                      aria-pressed={i === shown}
+                      className={`h-12 w-12 shrink-0 border-2 ${i === shown ? 'border-uf-blue' : 'border-transparent'} focus-visible:outline focus-visible:outline-2 focus-visible:outline-uf-blue`}
+                    >
+                      <TrialPhoto c={c} variant="round" image={img} className="h-full w-full" />
+                    </button>
+                  ))}
+                </div>
               )}
               {selectedDate && (
                 <p className="mt-2 font-sans text-[0.8125rem] uppercase tracking-[.05em] text-muted">
@@ -190,7 +233,8 @@ export default function CultivarDetail({
               )}
               {evals.map((e) => {
                 const selected = e.date === selectedDate;
-                const hasPhoto = !!imageForDate(c, e.date)?.mirrored;
+                const photoCount = imagesForDate(c, e.date).length;
+                const hasPhoto = photoCount > 0;
                 return (
                   <tr
                     key={e.date}
@@ -198,7 +242,7 @@ export default function CultivarDetail({
                     tabIndex={0}
                     aria-pressed={selected}
                     aria-label={hasPhoto
-                      ? `View the photo from the ${fmtDate(e.date)} round full screen`
+                      ? `View the ${photoCount > 1 ? `${photoCount} photos` : 'photo'} from the ${fmtDate(e.date)} round full screen`
                       : `Select the ${fmtDate(e.date)} round (no photo on file)`}
                     onClick={(ev) => openRound(e.date, ev.currentTarget)}
                     onKeyDown={(ev) => {
@@ -214,12 +258,19 @@ export default function CultivarDetail({
                       {selected && <span className="ml-2 text-uf-blue">●</span>}
                     </th>
                     <td data-label="Photo" className="px-4 py-3">
-                      <TrialPhoto
-                        c={c}
-                        variant="round"
-                        image={imageForDate(c, e.date)}
-                        className="h-14 w-14"
-                      />
+                      <span className="relative inline-block align-middle">
+                        <TrialPhoto
+                          c={c}
+                          variant="round"
+                          image={imagesForDate(c, e.date)[0] ?? imageForDate(c, e.date)}
+                          className="h-14 w-14"
+                        />
+                        {photoCount > 1 && (
+                          <span aria-hidden className="absolute bottom-0 right-0 bg-uf-blue px-1 text-[0.75rem] font-semibold text-white">
+                            +{photoCount - 1}
+                          </span>
+                        )}
+                      </span>
                     </td>
                     {CATEGORIES.map((cat) => (
                       <td key={cat.key} data-label={cat.label} className="px-4 py-3 font-mono tabular-nums">

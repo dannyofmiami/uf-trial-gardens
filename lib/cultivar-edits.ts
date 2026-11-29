@@ -7,15 +7,20 @@
 // trials (e.g. the same cultivar again in 2027), which have no spreadsheet row behind them.
 
 import { useEffect, useState } from 'react';
-import { getEvaluations, withBase, type Cultivar, type Evaluation, type Scores } from '@/lib/data';
-import { ADMIN_DEMO, demoCultivarEdits } from '@admin-demo';
+import { getEvaluations, withBase, type Cultivar, type Evaluation, type Scores, type TrialImage } from '@/lib/data';
+import { photoPath, thumbName } from '@/lib/cultivar-validate.mjs';
+import { ADMIN_DEMO, demoCultivarEdits, loadDemoPhotos } from '@admin-demo';
 
 export const EDITS_PATH = '/content/cultivar-edits.json';
 
 export type CultivarFields = Pick<Cultivar, 'name' | 'genus' | 'supplier' | 'flowerColor' | 'year' | 'status'> & {
   lightExposure: string;   // '' when not recorded
 };
-export type RoundEdit = Partial<Scores> & { notes?: string | null };
+export type RoundEdit = Partial<Scores> & {
+  notes?: string | null;
+  photos?: string[];      // photos uploaded in /admin, in order (lib/cultivar-validate.mjs)
+  hidePhoto?: boolean;    // the spreadsheet's photo for this round taken out
+};
 export type CultivarEdit = {
   fields: Partial<CultivarFields>;
   rounds: Record<string, RoundEdit>;   // keyed by date; a date not in the sheet is an added round
@@ -74,6 +79,20 @@ export function applyToEvaluations(
 const touchesRounds = (edit: CultivarEdit) =>
   !!edit.removedRounds?.length || Object.values(edit.rounds).some((r) => Object.keys(r).length);
 
+// The trial's photos with the admin's changes: a round's hidden spreadsheet photo left out and
+// its uploaded photos added after it, oldest round first like the import.
+function photosOf(c: Cultivar, edit: CultivarEdit): TrialImage[] {
+  const removed = new Set(edit.removedRounds ?? []);
+  const rounds = Object.entries(edit.rounds).filter(([date]) => !removed.has(date));
+  const hidden = new Set(rounds.filter(([, r]) => r.hidePhoto).map(([date]) => date));
+  const uploaded: TrialImage[] = rounds.flatMap(([date, r]) => (r.photos ?? []).map((file) => ({
+    date, url: '', source: '', mirrored: true,
+    local: photoPath(c.id, file), thumb: photoPath(c.id, thumbName(file)),
+  })));
+  if (!hidden.size && !uploaded.length) return c.images;
+  return [...c.images.filter((i) => !hidden.has(i.date)), ...uploaded].sort((a, b) => a.date.localeCompare(b.date));
+}
+
 // The trial's own fields, plus its summary (latest round, AVG, count) when rounds changed.
 export function applyToCultivar(c: Cultivar, edit: CultivarEdit | undefined): Cultivar {
   if (!edit) return c;
@@ -81,6 +100,7 @@ export function applyToCultivar(c: Cultivar, edit: CultivarEdit | undefined): Cu
   const next: Cultivar = { ...c, ...rest };
   if (lightExposure !== undefined) next.lightExposure = lightExposure || undefined;
   if (edit.added) next.addedInAdmin = true;
+  next.images = photosOf(next, edit);
   if (touchesRounds(edit) || edit.added) {
     const evals = applyToEvaluations(getEvaluations(c.id), edit);
     const latest = evals[0];
@@ -110,8 +130,12 @@ export function allCultivars(built: Cultivar[], edits: EditsFile): Cultivar[] {
   return [...built.map((c) => applyToCultivar(c, edits.cultivars[c.id])), ...added];
 }
 
-const roundValues = (e: Evaluation): RoundEdit =>
-  ({ ...Object.fromEntries(SCORE_KEYS.map((k) => [k, e[k]])), notes: e.notes || null });
+const roundValues = (e: Evaluation): RoundEdit => ({
+  ...Object.fromEntries(SCORE_KEYS.map((k) => [k, e[k]])), notes: e.notes || null,
+  ...(e.photos?.length ? { photos: e.photos } : {}),
+  ...(e.hidePhoto ? { hidePhoto: true } : {}),
+});
+const samePhotos = (a: string[] | undefined, b: string[] | undefined) => (a ?? []).join() === (b ?? []).join();
 
 // What differs between the spreadsheet values and the admin's draft -- that's all that's saved.
 export function diffEdit(
@@ -130,6 +154,8 @@ export function diffEdit(
     const r: RoundEdit = {};
     for (const k of SCORE_KEYS) if (d[k] !== o[k]) r[k] = d[k];
     if ((d.notes || null) !== (o.notes || null)) r.notes = d.notes || null;
+    if (!samePhotos(d.photos, o.photos)) r.photos = d.photos ?? [];
+    if (!!d.hidePhoto !== !!o.hidePhoto) r.hidePhoto = !!d.hidePhoto;
     if (Object.keys(r).length) rounds[o.date] = r;
   }
   for (const d of draft.evals) {
@@ -147,7 +173,7 @@ export const fullEdit = (draft: { fields: CultivarFields; evals: Evaluation[] })
 
 export async function loadCultivarEdits(): Promise<EditsFile> {
   // demo build: edits saved in this browser's /admin (see lib/admin-demo.ts)
-  if (ADMIN_DEMO) return demoCultivarEdits() ?? EMPTY_EDITS;
+  if (ADMIN_DEMO) { await loadDemoPhotos(); return demoCultivarEdits() ?? EMPTY_EDITS; }
   try {
     const r = await fetch(withBase(EDITS_PATH), { cache: 'no-store' });
     const data = r.ok ? await r.json() : null;
