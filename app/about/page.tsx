@@ -1,11 +1,16 @@
 import type { Metadata } from 'next';
+import { share } from '@/lib/share';
 import { meta, SCALE } from '@/lib/data';
 import { PageHeader, Section, Notice, CategoryLegend, scoreTone } from '@/components/Ui';
 
 export const metadata: Metadata = {
   title: 'About the Program',
-  description:
-    'Mission, facility, and trial methodology for the UF Public Trial Gardens in Homestead, Florida, USDA Hardiness Zone 11b.',
+  ...share({
+    title: 'About the Program',
+    description:
+      'Mission, facility, and trial methodology for the UF Public Trial Gardens in Homestead, Florida, USDA Hardiness Zone 11b.',
+    path: '/about/',
+  }),
 };
 
 const STAGES = [

@@ -1,11 +1,17 @@
 import type { Metadata } from 'next';
+import { share } from '@/lib/share';
 import Link from 'next/link';
 import { cultivars, facets, withBase } from '@/lib/data';
 import { PageHeader, Section } from '@/components/Ui';
 
 export const metadata: Metadata = {
   title: 'Industry Partners',
-  description: 'The breeders, suppliers, and plant sources behind the UF public trial.',
+  ...share({
+    title: 'Industry Partners',
+    description:
+      'The breeders, suppliers, and plant sources behind the UF public trial.',
+    path: '/partners/',
+  }),
 };
 
 // logos come from each company's own site, they still need a branding review before launch

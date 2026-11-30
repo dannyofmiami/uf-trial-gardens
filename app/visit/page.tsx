@@ -1,10 +1,16 @@
 import type { Metadata } from 'next';
+import { share } from '@/lib/share';
 import { meta } from '@/lib/data';
 import { PageHeader, Section } from '@/components/Ui';
 
 export const metadata: Metadata = {
   title: 'Visit & Contact',
-  description: 'Plan a visit to the UF Public Trial Gardens in Homestead, Florida, and get in touch with the trial team.',
+  ...share({
+    title: 'Visit & Contact',
+    description:
+      'Plan a visit to the UF Public Trial Gardens in Homestead, Florida, and get in touch with the trial team.',
+    path: '/visit/',
+  }),
 };
 
 export default function Visit() {

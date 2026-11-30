@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { meta } from '@/lib/data';
+import { share } from '@/lib/share';
 import './globals.css';
 
 // UF/IFAS branding rules.
@@ -11,12 +12,15 @@ const CENTER = 'Tropical Research and Education Center';
 const WEB_CONTACT = 'webteam@ifas.ufl.edu';
 
 export const metadata: Metadata = {
+  ...share({
+    description:
+      'Independent, side-by-side ornamental performance data for South Florida heat, humidity and rainfall. Homestead, FL, USDA Hardiness Zone 11b.',
+    path: '/',
+  }),
   title: {
     default: `${UNIT} - UF/IFAS TREC, Homestead, FL`,
     template: `%s | ${UNIT} - UF/IFAS TREC`,
   },
-  description:
-    'Independent, side-by-side ornamental performance data for South Florida heat, humidity and rainfall. Homestead, FL, USDA Hardiness Zone 11b.',
   icons: { icon: 'https://trec.ifas.ufl.edu/favicon.ico' }, // [ifas]
   other: {
     // [ifas] required meta tags

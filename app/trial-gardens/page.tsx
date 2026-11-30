@@ -1,12 +1,17 @@
 import type { Metadata } from 'next';
+import { share } from '@/lib/share';
 import { cultivars, facets, meta } from '@/lib/data';
 import { PageHeader, Section } from '@/components/Ui';
 import DatabaseBrowser from '@/components/DatabaseBrowser';
 
 export const metadata: Metadata = {
   title: 'Trial Gardens Database',
-  description:
-    'Searchable, side-by-side performance data for ornamental cultivars trialed in-ground at the UF Public Trial Gardens, Homestead, FL.',
+  ...share({
+    title: 'Trial Gardens Database',
+    description:
+      'Searchable, side-by-side performance data for ornamental cultivars trialed in-ground at the UF Public Trial Gardens, Homestead, FL.',
+    path: '/trial-gardens/',
+  }),
 };
 
 export default function TrialGardens() {
