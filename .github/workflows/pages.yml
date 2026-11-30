@@ -35,6 +35,8 @@ jobs:
         env:
           # repo name, so links work at username.github.io/repo-name/
           NEXT_PUBLIC_BASE_PATH: /${{ github.event.repository.name }}
+          # full address for link previews (lib/share.ts); the base path is added to it
+          NEXT_PUBLIC_SITE_URL: https://${{ github.repository_owner }}.github.io
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
         with:
           path: out

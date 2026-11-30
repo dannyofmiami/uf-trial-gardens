@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { cultivars, getCultivar, getEvaluations, meta } from '@/lib/data';
+import { cultivars, fmtDate, getCultivar, getEvaluations, latestMirroredImage, meta } from '@/lib/data';
+import { absoluteUrl, share } from '@/lib/share';
 import CultivarDetail from '@/components/CultivarDetail';
 
 type Params = { id: string };
@@ -14,9 +15,16 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
   const { id } = await params;
   const c = getCultivar(id);
   if (!c) return {};
+  const title = `${c.name} (${c.genus})`;
+  const photo = latestMirroredImage(c);
   return {
-    title: `${c.name} (${c.genus})`,
-    description: `Trial performance for ${c.name} (${c.genus}), supplied by ${c.supplier ?? 'an unrecorded supplier'}. ${c.evaluationCount} evaluations at the UF/IFAS Public Trial Gardens, Homestead, FL.`,
+    title,
+    ...share({
+      title,
+      description: `Trial performance for ${c.name} (${c.genus}), supplied by ${c.supplier ?? 'an unrecorded supplier'}. ${c.evaluationCount} evaluations at the UF/IFAS Public Trial Gardens, Homestead, FL.`,
+      path: `/trial-gardens/${c.id}/`,
+      image: photo && { url: absoluteUrl(photo.local), alt: `${c.name} (${c.genus}), ${fmtDate(photo.date)}` },
+    }),
   };
 }
 

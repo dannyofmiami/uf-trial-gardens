@@ -44,6 +44,36 @@ test.describe('security headers', () => {
   });
 });
 
+// What iMessage, Slack, Teams, Facebook and LinkedIn read to show a preview card for a link.
+// Request-only (they don't run scripts), and the picture must exist on the site.
+test.describe('link previews', () => {
+  const meta = (html: string, attr: string, name: string) =>
+    html.match(new RegExp(`<meta ${attr}="${name}" content="([^"]*)"`))?.[1];
+  for (const path of ['/', '/about/', '/trial-gardens/', `/trial-gardens/${PLANT}/`, '/partners/', '/visit/']) {
+    test(`${path} has a title, text and picture for shared links`, async ({ request }, info) => {
+      test.skip(info.project.name !== 'desktop', 'no browser involved; run once');
+      const html = await (await request.get(path)).text();
+      for (const name of ['og:title', 'og:description', 'og:image', 'og:image:alt', 'og:url']) {
+        expect(meta(html, 'property', name), name).toBeTruthy();
+      }
+      expect(meta(html, 'name', 'twitter:card')).toBe('summary_large_image');
+      expect(new URL(meta(html, 'property', 'og:url')!).pathname).toBe(path);
+      const image = new URL(meta(html, 'property', 'og:image')!);
+      expect(image.protocol).toBe('https:');
+      const res = await request.get(image.pathname);
+      expect(res.ok(), image.pathname).toBe(true);
+      expect(res.headers()['content-type']).toMatch(/^image\//);
+    });
+  }
+
+  test('a cultivar link shows that plant\'s latest photo', async ({ request }, info) => {
+    test.skip(info.project.name !== 'desktop', 'no browser involved; run once');
+    const html = await (await request.get(`/trial-gardens/${PLANT}/`)).text();
+    expect(meta(html, 'property', 'og:title')).toContain(plant.name);
+    expect(new URL(meta(html, 'property', 'og:image')!).pathname).toMatch(new RegExp(`^/plants/${PLANT}--`));
+  });
+});
+
 test.describe('alt text (UF/IFAS branding: every image needs a description)', () => {
   for (const path of ['/', '/trial-gardens/', `/trial-gardens/${PLANT}/`, '/partners/', '/visit/', '/about/']) {
     test(`${path} has meaningful alt text on every image`, async ({ page }) => {
