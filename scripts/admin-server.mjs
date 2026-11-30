@@ -34,10 +34,12 @@ createServer(async (req, res) => {
 
   const path = new URL(req.url, 'http://localhost').pathname;
   if (!path.startsWith(BASE)) { res.writeHead(404).end(); return; }
+  // photo uploads are a few MB of base64; everything else is small JSON
+  const limit = path.startsWith(`${BASE}/photos/`) ? 6_000_000 : 20_000;
   let body = '';
   for await (const chunk of req) {
     body += chunk;
-    if (body.length > 20_000) { res.writeHead(413).end(); return; }
+    if (body.length > limit) { res.writeHead(413).end(); return; }
   }
   const out = await api.handle({
     method: req.method, path: path.slice(BASE.length), headers: req.headers, body, ip: req.socket.remoteAddress,

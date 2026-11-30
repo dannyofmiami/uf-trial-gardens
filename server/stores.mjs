@@ -1,5 +1,6 @@
-// Where the banner and cultivar edits are kept. Same shape for both stores:
-// getBanner() / putBanner(banner) and getEdits() / putEdits(edits).
+// Where the banner, cultivar edits and admin-uploaded photos are kept. Same shape for both
+// stores: getBanner() / putBanner(banner), getEdits() / putEdits(edits), and
+// putPhoto(cultivarId, file, bytes, contentType), served at /plants/u/<cultivarId>/<file>.
 import { readFile, writeFile, rename, mkdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
@@ -9,8 +10,11 @@ const noEdits = () => ({ cultivars: {} });
 const asEdits = (v) => (v && typeof v.cultivars === 'object' && !Array.isArray(v.cultivars) ? v : noEdits());
 
 // Local files -- the site serves these same files at /content/banner.json and
-// /content/cultivar-edits.json. The edits file sits next to the banner unless given.
-export function fileStore(path, editsPath = join(dirname(path), 'cultivar-edits.json')) {
+// /content/cultivar-edits.json. The edits file sits next to the banner unless given, and
+// photos go in the plants/u folder beside the content folder (public/ or out/).
+export function fileStore(
+  path, editsPath = join(dirname(path), 'cultivar-edits.json'), photosDir = join(dirname(path), '..', 'plants', 'u'),
+) {
   const read = async (p, fallback) => {
     try { return JSON.parse(await readFile(p, 'utf8')); } catch { return fallback; }
   };
@@ -25,14 +29,21 @@ export function fileStore(path, editsPath = join(dirname(path), 'cultivar-edits.
     putBanner: (banner) => write(path, banner),
     getEdits: async () => asEdits(await read(editsPath, null)),
     putEdits: (edits) => write(editsPath, edits),
+    putPhoto: async (cultivarId, file, bytes) => {
+      const dir = join(photosDir, cultivarId);
+      await mkdir(dir, { recursive: true });
+      await writeFile(join(dir, file), bytes);
+    },
   };
 }
 
 // S3 objects -- the site bucket's content/banner.json and content/cultivar-edits.json, read
 // by visitors through CloudFront. Uses the AWS SDK v3 that the Lambda Node.js runtime already
 // includes, so it needs no install in Lambda. Not exercised by this repo's tests; verify on
-// the AWS setup.
-export function s3Store({ bucket, key = 'content/banner.json', editsKey = 'content/cultivar-edits.json', region }) {
+// the AWS setup. Photos go to the media bucket, which CloudFront serves at /plants/*.
+export function s3Store({
+  bucket, key = 'content/banner.json', editsKey = 'content/cultivar-edits.json', mediaBucket, region,
+}) {
   let client;
   const s3 = async () => {
     if (!client) {
@@ -66,5 +77,15 @@ export function s3Store({ bucket, key = 'content/banner.json', editsKey = 'conte
     putBanner: (banner) => write(key, banner),
     getEdits: async () => asEdits(await read(editsKey, null)),
     putEdits: (edits) => write(editsKey, edits),
+    putPhoto: mediaBucket ? async (cultivarId, file, bytes, contentType) => {
+      const { PutObjectCommand } = await import('@aws-sdk/client-s3');
+      await (await s3()).send(new PutObjectCommand({
+        Bucket: mediaBucket,
+        Key: `plants/u/${cultivarId}/${file}`,
+        Body: bytes,
+        ContentType: contentType,
+        CacheControl: 'public,max-age=31536000,immutable', // every upload gets a new name
+      }));
+    } : undefined,
   };
 }

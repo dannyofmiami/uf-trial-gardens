@@ -5,4 +5,5 @@ declare module '@admin-demo' {
   export const demoBanner: () => import('./lib/banner').Banner | null;
   export const demoCultivarEdits: () => import('./lib/cultivar-edits').EditsFile | null;
   export const demoCall: typeof import('./lib/admin-demo').demoCall;
+  export const loadDemoPhotos: typeof import('./lib/admin-demo').loadDemoPhotos;
 }

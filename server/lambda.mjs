@@ -8,6 +8,9 @@
 //                         across Lambda instances
 //   BANNER_BUCKET         the site's S3 bucket; BANNER_KEY defaults to content/banner.json
 //                         and EDITS_KEY (cultivar edits) to content/cultivar-edits.json
+//   MEDIA_BUCKET          the photos bucket (served at /plants/*); admin photo uploads go to
+//                         plants/u/. Without it, uploads answer 501. The function's role
+//                         needs s3:PutObject on <MEDIA_BUCKET>/plants/u/* only.
 //
 // Not exercised by this repo's tests (the shared core is); verify on the AWS setup.
 // Login rate limiting in the core is per instance, so add an API Gateway / WAF rate limit.
@@ -22,7 +25,10 @@ export async function handler(event) {
   api ??= createAdminApi({
     password: process.env.ADMIN_PASSWORD,
     sessionSecret: process.env.ADMIN_SESSION_SECRET,
-    store: s3Store({ bucket: process.env.BANNER_BUCKET, key: process.env.BANNER_KEY, editsKey: process.env.EDITS_KEY, region: process.env.AWS_REGION }),
+    store: s3Store({
+      bucket: process.env.BANNER_BUCKET, key: process.env.BANNER_KEY, editsKey: process.env.EDITS_KEY,
+      mediaBucket: process.env.MEDIA_BUCKET, region: process.env.AWS_REGION,
+    }),
   });
   const res = await api.handle({
     method: event.requestContext.http.method,

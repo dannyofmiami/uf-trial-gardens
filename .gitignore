@@ -12,3 +12,6 @@ out/
 # Playwright
 test-results/
 playwright-report/
+
+# photos uploaded through the local admin server
+public/plants/u/

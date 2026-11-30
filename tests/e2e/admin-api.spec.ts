@@ -7,10 +7,11 @@ test.describe('admin API', () => {
   test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop', 'no browser involved; run once'));
 
   const PASSWORD = 'correct-horse-battery';
-  const setup = () => {
+  const setup = ({ photoStore = true } = {}) => {
     let clock = 1_800_000_000_000;
     let saved: unknown = { enabled: false };
     let edits: any = { cultivars: {} };
+    const photos: { id: string; file: string; bytes: Buffer; type: string }[] = [];
     const api = createAdminApi({
       password: PASSWORD,
       sessionSecret: 'test-secret',
@@ -18,6 +19,9 @@ test.describe('admin API', () => {
       store: {
         getBanner: async () => saved, putBanner: async (b: unknown) => { saved = b; },
         getEdits: async () => structuredClone(edits), putEdits: async (e: unknown) => { edits = e; },
+        ...(photoStore ? {
+          putPhoto: async (id: string, file: string, bytes: Buffer, type: string) => { photos.push({ id, file, bytes, type }); },
+        } : {}),
       },
     });
     const call = async (method: string, path: string, body?: unknown, token?: string, ip = '10.0.0.1') => {
@@ -28,8 +32,12 @@ test.describe('admin API', () => {
       return { status: r.status, data: JSON.parse(r.body) };
     };
     const login = async () => (await call('POST', '/login', { password: PASSWORD })).data.token as string;
-    return { call, login, advance: (ms: number) => { clock += ms; }, saved: () => saved, edits: () => edits };
+    return { call, login, advance: (ms: number) => { clock += ms; }, saved: () => saved, edits: () => edits, photos };
   };
+  // the first bytes are what the API checks; the rest just pads them out
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200, 1)]).toString('base64');
+  const webp = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBPVP8 '), Buffer.alloc(200, 1)]).toString('base64');
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/;
   const valid = {
     enabled: true, title: 'Open House', message: 'Come by', linkLabel: 'Visit', linkUrl: '/visit/',
     showFrom: '', showUntil: '2027-01-01',
@@ -138,6 +146,68 @@ test.describe('admin API', () => {
       expect((await call('PUT', `/cultivars/${id}`, { fields: { genus: 'Vinca' } }, token)).status, id).toBe(404);
     }
     expect(edits().cultivars).toEqual({});
+  });
+
+  test('photo uploads need a session and a real JPEG or WebP, and get a fresh name', async () => {
+    const { call, login, photos } = setup();
+    const upload = { type: 'image/jpeg', photo: jpeg, thumb: jpeg };
+    expect((await call('POST', '/photos/akila', upload)).status).toBe(401);
+    const token = await login();
+    const html = Buffer.from('<html><script>alert(1)</script></html>').toString('base64');
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]).toString('base64');
+    for (const bad of [
+      { type: 'image/svg+xml', photo: jpeg, thumb: jpeg },     // type not allowed
+      { type: 'image/jpeg', photo: html, thumb: jpeg },        // says JPEG, isn't
+      { type: 'image/jpeg', photo: webp, thumb: jpeg },        // WebP sent as JPEG
+      { type: 'image/png', photo: png, thumb: png },
+      { type: 'image/jpeg', photo: 'not base64!', thumb: jpeg },
+      { type: 'image/jpeg', photo: jpeg },                     // no thumbnail
+      { type: 'image/jpeg', photo: jpeg, thumb: Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(600_000)]).toString('base64') },
+    ]) {
+      expect((await call('POST', '/photos/akila', bad, token)).status, JSON.stringify(bad).slice(0, 60)).toBe(400);
+    }
+    for (const id of ['Akila', '..', '__proto__']) {
+      expect((await call('POST', `/photos/${id}`, upload, token)).status, id).toBe(404);
+    }
+    expect(photos).toHaveLength(0);
+
+    const a = await call('POST', '/photos/akila', upload, token);
+    const b = await call('POST', '/photos/akila', { type: 'image/webp', photo: webp, thumb: webp }, token);
+    expect(a.status).toBe(200);
+    expect(a.data.file).toMatch(new RegExp(UUID.source + '\\.jpg$'));
+    expect(b.data.file).toMatch(new RegExp(UUID.source + '\\.webp$'));
+    expect(a.data.file).not.toBe(b.data.file);
+    const stem = a.data.file.replace('.jpg', '');
+    expect(photos.filter((p) => p.file.startsWith(stem)).map((p) => p.file).sort()).toEqual([`${stem}-t.jpg`, `${stem}.jpg`]);
+    expect(photos.every((p) => p.id === 'akila')).toBe(true);
+    expect(photos[0].type).toBe('image/jpeg');
+  });
+
+  test('photo uploads answer 501 where no photo storage is set up', async () => {
+    const { call, login } = setup({ photoStore: false });
+    const token = await login();
+    expect((await call('POST', '/photos/akila', { type: 'image/jpeg', photo: jpeg, thumb: jpeg }, token)).status).toBe(501);
+  });
+
+  test('a round keeps up to 5 uploaded photos, and can hide the spreadsheet photo', async () => {
+    const { call, login } = setup();
+    const token = await login();
+    const f = (n: number) => `0000000${n}-0000-4000-8000-000000000000.webp`;
+    for (const photos of [
+      [1, 2, 3, 4, 5, 6].map(f),                       // too many
+      [f(1), f(1)],                                    // the same photo twice
+      ['../../content/banner.json'],                   // not an uploaded file name
+      ['0000-photo.png'],
+      'one.webp',
+    ]) {
+      expect((await call('PUT', '/cultivars/akila', { rounds: { '2026-05-06': { photos } } }, token)).status, String(photos)).toBe(400);
+    }
+    const r = await call('PUT', '/cultivars/akila', {
+      rounds: { '2026-05-06': { photos: [f(2), f(1)], hidePhoto: true }, '2026-04-07': { photos: [], hidePhoto: false } },
+    }, token);
+    expect(r.status).toBe(200);
+    // order is kept; empty lists and hidePhoto: false aren't stored
+    expect(r.data.rounds).toEqual({ '2026-05-06': { photos: [f(2), f(1)], hidePhoto: true } });
   });
 
   test('rounds can be removed and added', async () => {
