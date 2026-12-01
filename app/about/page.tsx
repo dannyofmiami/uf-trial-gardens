@@ -27,6 +27,7 @@ export default function About() {
       <PageHeader
         eyebrow="About the program"
         title="UF Public Trial Gardens"
+        icon="dna-double-color"
         lede={`Independent, side-by-side performance data for the conditions that define South Florida. Homestead, USDA Hardiness Zone ${meta.hardinessZone}.`}
       />
 

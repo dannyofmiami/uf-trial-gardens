@@ -4,6 +4,7 @@ import { useState } from 'react';
 import {
   photoSrc, latestMirroredImage, fmtDate, type Cultivar, type TrialImage,
 } from '@/lib/data';
+import { BrandIcon } from '@/components/Brand';
 
 type Variant = 'card' | 'detail' | 'round';
 
@@ -46,7 +47,7 @@ export default function TrialPhoto(props: {
         }
       >
         <div className="flex flex-col items-center gap-2 px-3">
-          <span className={variant === 'round' ? 'text-xl' : 'text-4xl'}>🌱</span>
+          <BrandIcon name="dna-single-green" className={`w-auto opacity-70 ${variant === 'round' ? 'h-7' : 'h-16'}`} />
           {variant !== 'round' && (
             <span className="font-sans text-[0.8125rem] uppercase tracking-[.05em] text-muted">
               {urls.length === 0 ? 'photo unavail' : 'Photo playing hide-and-seek'}
