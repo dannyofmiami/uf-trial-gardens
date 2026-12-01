@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { CATEGORIES, trialHref, type Cultivar } from '@/lib/data';
 import TrialPhoto from '@/components/TrialPhoto';
+import { BrandIcon, type BrandIconName } from '@/components/Brand';
 
 export function scoreTone(v: number | null) {
   if (v === null) return 'bg-warm-gray text-ifas-gray';
@@ -9,21 +10,26 @@ export function scoreTone(v: number | null) {
   return 'bg-warm-gray text-ifas-gray';
 }
 
-export function PageHeader({ eyebrow, title, lede }: { eyebrow?: string; title: string; lede?: string }) {
+export function PageHeader({ eyebrow, title, lede, icon }: {
+  eyebrow?: string; title: string; lede?: string; icon?: BrandIconName;
+}) {
   return (
     <div className="border-b-4 border-uf-orange bg-white">
-      <div className="mx-auto w-full max-w-6xl px-5 py-12">
-        {eyebrow && (
-          <p className="font-sans text-[0.8125rem] font-semibold uppercase tracking-[.05em] text-uf-blue">
-            {eyebrow}
-          </p>
-        )}
-        <h1 className="mt-3 font-display text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-5xl">
-          {title}
-        </h1>
-        {lede && (
-          <p className="mt-4 max-w-[62ch] font-serif text-lg leading-relaxed text-muted">{lede}</p>
-        )}
+      <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-8 px-5 py-12">
+        <div>
+          {eyebrow && (
+            <p className="font-sans text-[0.8125rem] font-semibold uppercase tracking-[.05em] text-uf-blue">
+              {eyebrow}
+            </p>
+          )}
+          <h1 className="mt-3 font-display text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-5xl">
+            {title}
+          </h1>
+          {lede && (
+            <p className="mt-4 max-w-[62ch] font-serif text-lg leading-relaxed text-muted">{lede}</p>
+          )}
+        </div>
+        {icon && <BrandIcon name={icon} className="hidden h-40 w-auto shrink-0 md:block" />}
       </div>
     </div>
   );

@@ -74,6 +74,35 @@ test.describe('link previews', () => {
   });
 });
 
+test.describe('Florida First Flush branding', () => {
+  const loaded = (page: Page, sel: string) =>
+    page.locator(sel).evaluateAll((els) => els.map((e) => (e as HTMLImageElement).naturalWidth > 0));
+
+  test('home page names the program in text, with the art beside it', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(/Florida\s*First Flush/);
+    await page.waitForLoadState('networkidle');
+    expect(await loaded(page, 'img[src*="/brand/first-flush-art"]')).toContain(true);
+  });
+
+  test('every partner card shows its company logo', async ({ page }) => {
+    await page.goto('/partners/');
+    await page.waitForLoadState('networkidle');
+    const logos = await loaded(page, 'img[alt$=" logo"]');
+    expect(logos.length).toBe(await page.locator('main .grid h2').count());
+    expect(logos.length).toBeGreaterThan(0);
+    expect(logos.every(Boolean)).toBe(true);
+    // UF policy 12-023: recognition must say it is not an endorsement
+    await expect(page.getByText('does not imply endorsement')).toBeVisible();
+  });
+
+  test('a round without a photo shows the program icon', async ({ page }) => {
+    await page.goto(`/trial-gardens/${noPhotoRound.cultivarId}/`);
+    await page.getByRole('button', { name: `Select the ${fmt(noPhotoRound.date)} round (no photo on file)` }).click();
+    await expect(page.getByRole('img', { name: /No trial photo on file/ }).first().locator('img[src*="/brand/"]')).toHaveCount(1);
+  });
+});
+
 test.describe('alt text (UF/IFAS branding: every image needs a description)', () => {
   for (const path of ['/', '/trial-gardens/', `/trial-gardens/${PLANT}/`, '/partners/', '/visit/', '/about/']) {
     test(`${path} has meaningful alt text on every image`, async ({ page }) => {

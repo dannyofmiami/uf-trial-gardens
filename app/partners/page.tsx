@@ -14,14 +14,21 @@ export const metadata: Metadata = {
   }),
 };
 
-// logos come from each company's own site, they still need a branding review before launch
-const LOGOS: Record<string, string> = {
-  BallFloral: '/partners/ballfloral.png',
-  Benary: '/partners/benary.svg',
-  Danziger: '/partners/danziger.png',
-  'Dummen Orange': '/partners/dummen-orange.png',
-  PanAmerican: '/partners/panamerican.svg',
-  Selecta: '/partners/selecta.svg',
+// logos the companies supplied for the trial (December 2026), trimmed and shrunk to WebP.
+// Selecta's still comes from its own site. UF policy 12-023: company logos only on an inner
+// page like this one, static, with the no-endorsement line at the bottom.
+const LOGOS: [match: RegExp, src: string][] = [
+  [/^ball/, '/partners/ballfloral.webp'], // BallFloral, Ball FloraPlant(s)
+  [/^benary/, '/partners/benary.webp'],
+  [/^danziger/, '/partners/danziger.webp'],
+  [/^dummen/, '/partners/dummen-orange.webp'],
+  [/^panamerican/, '/partners/panamerican.webp'],
+  [/^selecta/, '/partners/selecta.svg'],
+];
+// the spreadsheet spells companies a few ways ("Dümmen Orange", "Dummen Orange", "PanAmerican Seed")
+const logoFor = (name: string) => {
+  const key = name.normalize('NFD').replace(/[^a-z]/gi, '').toLowerCase();
+  return LOGOS.find(([m]) => m.test(key))?.[1];
 };
 
 export default function Partners() {
@@ -49,10 +56,10 @@ export default function Partners() {
           {bySupplier.map((s) => (
             <div key={s.name} className="border border-line bg-white p-5">
               <div className="flex h-14 items-center">
-                {LOGOS[s.name] ? (
+                {logoFor(s.name) ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
-                    src={withBase(LOGOS[s.name])}
+                    src={withBase(logoFor(s.name)!)}
                     alt={`${s.name} logo`}
                     className="max-h-14 max-w-[180px] object-contain"
                     loading="lazy"
@@ -84,8 +91,9 @@ export default function Partners() {
           </Link>.
         </p>
         <p className="mt-4 text-xs text-muted">
-          Logos are trademarks of their respective owners, sourced from each company&apos;s own official
-          site for source identification.
+          Companies are listed because they supplied plants to the trial. This does not imply
+          endorsement of the company, its products or its services by the University of Florida.
+          Logos are trademarks of their respective owners.
         </p>
       </Section>
     </>
