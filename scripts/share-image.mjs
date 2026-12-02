@@ -11,7 +11,7 @@ const band = Buffer.from(`
 <svg width="${W}" height="${BAND}" xmlns="http://www.w3.org/2000/svg">
   <rect width="${W}" height="${BAND}" fill="${UF_BLUE}"/>
   <rect width="${W}" height="8" fill="${UF_ORANGE}"/>
-  <text x="56" y="86" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="54" font-weight="700" fill="#fff">Public Trial Gardens</text>
+  <text x="56" y="86" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="54" font-weight="700" fill="#fff">Florida First Flush - Trial Garden</text>
   <text x="56" y="134" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="27" fill="#fff">UF/IFAS Tropical Research and Education Center · Homestead, FL</text>
 </svg>`);
 

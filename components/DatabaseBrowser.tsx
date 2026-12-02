@@ -2,8 +2,8 @@
 
 import { useState } from 'react';
 import { CultivarCard } from '@/components/Ui';
-import type { Cultivar } from '@/lib/data';
-import { allCultivars, useCultivarEdits } from '@/lib/cultivar-edits';
+import { getEvaluations, type Cultivar } from '@/lib/data';
+import { allCultivars, applyToEvaluations, useCultivarEdits } from '@/lib/cultivar-edits';
 
 type Props = { cultivars: Cultivar[]; genera: string[]; suppliers: string[]; colors: string[] };
 
@@ -32,7 +32,10 @@ export default function DatabaseBrowser({ cultivars: built, ...facets }: Props) 
   // trial years, newest first (includes a year an edit brought in)
   const years = [...new Set(cultivars.map((c) => c.year).filter((y): y is number => y != null))].sort((a, b) => b - a);
   const [q, setQ] = useState('');
-  const [year, setYear] = useState('');
+  // opens on the newest trial year; the summary at the top follows this filter
+  const latestYear = years[0] ? String(years[0]) : '';
+  const [pickedYear, setYear] = useState<string | null>(null);
+  const year = pickedYear ?? latestYear;
   const [genus, setGenus] = useState('');
   const [supplier, setSupplier] = useState('');
   const [color, setColor] = useState('');
@@ -65,10 +68,10 @@ export default function DatabaseBrowser({ cultivars: built, ...facets }: Props) 
   });
 
   const reset = () => {
-    setQ(''); setYear(''); setGenus(''); setSupplier(''); setColor(''); setLight(''); setPlanting('');
+    setQ(''); setYear(null); setGenus(''); setSupplier(''); setColor(''); setLight(''); setPlanting('');
     setMinAvg(0); setSort('avg');
   };
-  const active = q || year || genus || supplier || color || light || planting || minAvg;
+  const active = q || year !== latestYear || genus || supplier || color || light || planting || minAvg;
 
   // say why a filter came up empty when it's for data that hasn't been recorded
   const emptyReason =
@@ -81,8 +84,33 @@ export default function DatabaseBrowser({ cultivars: built, ...facets }: Props) 
   const field = 'border border-line bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-uf-blue';
   const legend = 'font-sans text-[0.8125rem] font-semibold uppercase tracking-[.05em] text-muted';
 
+  // the trial at a glance, for the year picked (all years when none is)
+  const inYear = year ? cultivars.filter((c) => String(c.year) === year) : cultivars;
+  const rounds = new Set(inYear.flatMap((c) =>
+    applyToEvaluations(getEvaluations(c.id), edits.cultivars[c.id]).map((e) => e.date)));
+  const stats: [number, string][] = [
+    [inYear.length, 'cultivars in trial'],
+    [new Set(inYear.map((c) => c.genus)).size, 'genera represented'],
+    [new Set(inYear.map((c) => c.supplier).filter(Boolean)).size, 'suppliers contributing'],
+    [rounds.size, 'evaluation rounds'],
+  ];
+
   return (
     <div>
+      <section aria-label={`Trial summary, ${year || 'all years'}`} className="mb-8">
+        <p className="font-sans text-[0.8125rem] font-semibold uppercase tracking-[.05em] text-uf-blue">
+          {year ? `${year} trial` : 'All trial years'}
+        </p>
+        <dl className="mt-3 grid max-w-3xl grid-cols-2 gap-8 sm:grid-cols-4">
+          {stats.map(([n, label]) => (
+            <div key={label}>
+              <dt className="font-display text-4xl font-extrabold tabular-nums text-uf-blue">{n}</dt>
+              <dd className="mt-1 text-sm text-muted">{label}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+
       <div className="border border-line bg-white p-4">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <label className="lg:col-span-2 flex flex-col gap-1">

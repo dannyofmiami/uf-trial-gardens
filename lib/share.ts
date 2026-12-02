@@ -7,7 +7,7 @@ import type { Metadata } from 'next';
 
 const SITE = (process.env.NEXT_PUBLIC_SITE_URL || 'https://trialgardens.ifas.ufl.edu').replace(/\/+$/, '');
 const BASE = process.env.NEXT_PUBLIC_BASE_PATH || '';
-const SITE_NAME = 'UF/IFAS Public Trial Gardens';
+const SITE_NAME = 'Florida First Flush - Trial Garden | UF/IFAS';
 
 export const absoluteUrl = (path: string) => `${SITE}${BASE}${path}`;
 
@@ -17,7 +17,7 @@ const DEFAULT_IMAGE: Image = {
   url: absoluteUrl('/share.jpg'),
   width: 1200,
   height: 630,
-  alt: 'Coleus in a trial bed at the UF/IFAS Public Trial Gardens, Homestead, Florida',
+  alt: 'Coleus in a trial bed at the Florida First Flush trial garden, UF/IFAS TREC, Homestead, Florida',
 };
 
 // title: as shown in the preview (the site name is added after it unless it's the home page)

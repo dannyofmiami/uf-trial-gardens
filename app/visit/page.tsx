@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   ...share({
     title: 'Visit & Contact',
     description:
-      'Plan a visit to the UF Public Trial Gardens in Homestead, Florida, and get in touch with the trial team.',
+      'Plan a visit to the Florida First Flush trial garden at UF/IFAS TREC in Homestead, Florida, and get in touch with the trial team.',
     path: '/visit/',
   }),
 };

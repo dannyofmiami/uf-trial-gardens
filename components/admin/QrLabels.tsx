@@ -148,7 +148,7 @@ function LabelSheet({ trials, svgs }: { trials: Cultivar[]; svgs: Record<string,
             <span className="block font-display text-sm font-bold leading-tight">{c.name}</span>
             <span className="mt-0.5 block text-xs">{c.genus}</span>
             <span className="mt-0.5 block text-xs">{details(c)}</span>
-            <span className="mt-1 block text-[0.625rem] uppercase tracking-[.05em] text-muted">UF/IFAS Public Trial Gardens</span>
+            <span className="mt-1 block text-[0.625rem] uppercase tracking-[.05em] text-muted">Florida First Flush · UF/IFAS</span>
           </span>
         </li>
       ))}

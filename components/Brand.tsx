@@ -23,7 +23,8 @@ const BANNER_BLUE = 'linear-gradient(90deg, #002156 0%, #003269 55%, #023c77 100
 
 // The home page's top: a strip like the designer's banner (program name typed out on the
 // left, the art on the right), then the intro on white below it.
-export function FirstFlushHero({ children }: { children: React.ReactNode }) {
+// notice: the announcement, right under the strip
+export function FirstFlushHero({ children, notice }: { children: React.ReactNode; notice?: React.ReactNode }) {
   const art = withBase('/brand/first-flush-art.webp');
   return (
     <div className="border-b-4 border-uf-orange bg-white">
@@ -47,7 +48,8 @@ export function FirstFlushHero({ children }: { children: React.ReactNode }) {
         <img src={art} alt="" aria-hidden="true" decoding="async"
           className="pointer-events-none block h-32 w-full select-none object-cover object-[60%_center] sm:h-44 md:hidden" />
       </div>
-      <div className="mx-auto w-full max-w-6xl px-5 py-12">{children}</div>
+      {notice}
+      <div className="mx-auto w-full max-w-6xl px-5 pb-12 pt-8">{children}</div>
     </div>
   );
 }

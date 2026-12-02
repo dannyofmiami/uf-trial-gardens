@@ -9,8 +9,7 @@ export default function Home() {
 
   return (
     <>
-      <SiteBanner />
-      <FirstFlushHero>
+      <FirstFlushHero notice={<SiteBanner />}>
         <p className="max-w-4xl font-display text-3xl font-extrabold leading-[1.08] tracking-tight sm:text-4xl">
           Independent performance data for plants that have to survive summer.
         </p>
@@ -25,23 +24,10 @@ export default function Home() {
             href="/trial-gardens/"
             className="bg-uf-blue px-6 py-3 font-semibold text-white hover:bg-uf-blue-dk"
           >
-            Explore trial results
+            Explore Trial Garden
           </Link>
         </div>
 
-        <dl className="mt-12 grid max-w-3xl grid-cols-2 gap-8 sm:grid-cols-4">
-          {[
-            [meta.cultivarCount, 'cultivars in trial'],
-            [facets.genera.length, 'genera represented'],
-            [facets.suppliers.length, 'suppliers contributing'],
-            [facets.dates.length, 'evaluation rounds'],
-          ].map(([n, label]) => (
-            <div key={label as string}>
-              <dt className="font-display text-4xl font-extrabold tabular-nums text-uf-blue">{n}</dt>
-              <dd className="mt-1 text-sm text-muted">{label}</dd>
-            </div>
-          ))}
-        </dl>
       </FirstFlushHero>
 
       <Section className="pt-8">
