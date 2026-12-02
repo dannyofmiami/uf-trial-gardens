@@ -2,6 +2,7 @@
 
 import { withBase } from '@/lib/data';
 import { ADMIN_DEMO, demoCall } from '@admin-demo';
+import { ADMIN_OFF } from '@/lib/admin-off';
 
 // The admin API checks the password and saves changes; the admin page never sees or stores
 // the password itself, only a signed session token. It's kept for this browser tab, or, when
@@ -42,6 +43,7 @@ export const storage = {
 
 // Signed in on this device? Checked with the admin API, so an expired session counts as no.
 export async function signedIn(): Promise<boolean> {
+  if (ADMIN_OFF) return false;
   const token = storage.get();
   if (!token) return false;
   try {

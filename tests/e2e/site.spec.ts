@@ -85,12 +85,15 @@ test.describe('Florida First Flush branding', () => {
     expect(await loaded(page, 'img[src*="/brand/first-flush-art"]')).toContain(true);
   });
 
-  test('every partner card shows its company logo', async ({ page }) => {
+  test('Participants: Plant Source logos, nothing else on the cards', async ({ page }) => {
     await page.goto('/partners/');
     await page.waitForLoadState('networkidle');
-    const logos = await loaded(page, 'img[alt$=" logo"]');
-    expect(logos.length).toBe(await page.locator('main .grid h2').count());
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Participants');
+    const sources = page.getByRole('region', { name: 'Plant Source' });
+    const logos = await loaded(page, '[aria-labelledby="group-plant-source"] img[alt$=" logo"]');
+    expect(logos.length).toBe(await sources.getByRole('listitem').count());
     expect(logos.length).toBeGreaterThan(0);
+    await expect(sources.getByRole('listitem').first()).toHaveText('');
     expect(logos.every(Boolean)).toBe(true);
     // UF policy 12-023: recognition must say it is not an endorsement
     await expect(page.getByText('does not imply endorsement')).toBeVisible();

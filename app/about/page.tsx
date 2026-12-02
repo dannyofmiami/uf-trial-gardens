@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   ...share({
     title: 'About the Program',
     description:
-      'Mission, facility, and trial methodology for the UF Public Trial Gardens in Homestead, Florida, USDA Hardiness Zone 11b.',
+      'Mission, facility, and trial methodology for the Florida First Flush trial garden at UF/IFAS TREC in Homestead, Florida, USDA Hardiness Zone 11b.',
     path: '/about/',
   }),
 };
@@ -26,7 +26,7 @@ export default function About() {
     <>
       <PageHeader
         eyebrow="About the program"
-        title="UF Public Trial Gardens"
+        title="Florida First Flush"
         icon="dna-double-color"
         lede={`Independent, side-by-side performance data for the conditions that define South Florida. Homestead, USDA Hardiness Zone ${meta.hardinessZone}.`}
       />
