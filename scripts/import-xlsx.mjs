@@ -38,6 +38,9 @@ const num = (v) => {
   const n = Number(v);
   return Number.isNaN(n) ? null : n;
 };
+// 'dead' / 'died' in a score or the rating: the plant died by this round. Its scores and
+// rating show N/A from here on (see firstDeadRound in lib/data.ts).
+const isDead = (v) => typeof v === 'string' && /^(dead|died)$/i.test(v.trim());
 const clean = (v) => (v === null || v === undefined ? null : String(v).trim() || null);
 const isUrl = (v) => typeof v === 'string' && /^https?:\/\//i.test(v.trim());
 
@@ -120,6 +123,8 @@ for (const sheetName of wb.SheetNames) {
     const present = Object.values(scores).filter((v) => v !== null);
     const derived = present.length ? present.reduce((a, b) => a + b, 0) / present.length : null;
 
+    const dead = ['Uniformity', 'Flower Power', 'Foliage', 'Heat Resistance', 'Overall Rating'].some((k) => isDead(row[k]));
+
     evaluations.push({
       cultivarId: id,
       date,
@@ -127,6 +132,7 @@ for (const sheetName of wb.SheetNames) {
       avg: num(row['Overall Rating']) ?? (derived === null ? null : Math.round(derived * 100) / 100),
       notes: null,     // not in v1 source
       weather: null,   // not in v1 source
+      ...(dead ? { dead: true } : {}),
     });
   }
 

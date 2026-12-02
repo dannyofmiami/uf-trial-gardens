@@ -22,8 +22,9 @@ function getUrls(img: TrialImage | undefined, variant: Variant): string[] {
 
 export default function TrialPhoto(props: {
   c: Cultivar; className?: string; variant?: Variant; image?: TrialImage;
+  dead?: boolean;   // the plant had died: the generic plant picture, labeled, instead of a photo
 }) {
-  const { c, className = '', variant = 'detail', image } = props;
+  const { c, className = '', variant = 'detail', image, dead = false } = props;
   // an explicit `image` (even an undefined one, e.g. a round with no photo on
   // file) wins over the default -- only fall back to the most recently taken
   // mirrored photo when the caller didn't pass the prop at all, so selecting a
@@ -34,6 +35,20 @@ export default function TrialPhoto(props: {
   const [attempt, setAttempt] = useState(0);
 
   const exhausted = attempt >= urls.length;
+
+  if (dead) {
+    return (
+      <div className={`grid place-items-center border border-dashed border-line bg-ground text-center ${className}`}
+        role="img" aria-label={`No photo: ${c.name} died during the trial`}>
+        <div className="flex flex-col items-center gap-2 px-3">
+          <BrandIcon name="dna-single-green" className={`w-auto opacity-50 grayscale ${variant === 'round' ? 'h-7' : 'h-16'}`} />
+          {variant !== 'round' && (
+            <span className="font-sans text-[0.8125rem] uppercase tracking-[.05em] text-muted">Plant died</span>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   if (exhausted) {
     return (

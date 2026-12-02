@@ -7,14 +7,19 @@ import BannerView from '@/components/BannerView';
 import { ADMIN_DEMO } from '@admin-demo';
 import { call, storage, Field } from '@/components/admin/shared';
 import CultivarEditor from '@/components/admin/CultivarEditor';
+import QrLabels from '@/components/admin/QrLabels';
 
 type FieldErrors = Partial<Record<keyof Banner, string>>;
-type Tab = 'cultivars' | 'banner';
+type Tab = 'cultivars' | 'labels' | 'banner';
 
 export default function AdminPanel() {
   const [token, setToken] = useState<string | null>(null);
   const [checking, setChecking] = useState(true);
   const [notice, setNotice] = useState('');
+
+  // /admin/?trial=<id>: a scanned QR label, open that trial's editor
+  const [openId, setOpenId] = useState<string | undefined>();
+  useEffect(() => { setOpenId(new URLSearchParams(location.search).get('trial') ?? undefined); }, []);
 
   useEffect(() => {
     const saved = storage.get();
@@ -31,16 +36,17 @@ export default function AdminPanel() {
   return (
     <>
       {token
-        ? <SignedIn token={token} onSignOut={signOut} />
-        : <LoginForm notice={notice} onSignedIn={(t) => { storage.set(t); setNotice(''); setToken(t); }} />}
+        ? <SignedIn token={token} onSignOut={signOut} openId={openId} />
+        : <LoginForm notice={notice} onSignedIn={(t, remember) => { storage.set(t, remember); setNotice(''); setToken(t); }} />}
     </>
   );
 }
 
-function SignedIn({ token, onSignOut }: { token: string; onSignOut: (message?: string) => void }) {
+function SignedIn({ token, onSignOut, openId }: { token: string; onSignOut: (message?: string) => void; openId?: string }) {
   const [tab, setTab] = useState<Tab>('cultivars');
   const tabs: { id: Tab; label: string }[] = [
     { id: 'cultivars', label: 'Cultivars' },
+    { id: 'labels', label: 'QR labels' },
     { id: 'banner', label: 'Home page banner' },
   ];
   return (
@@ -70,7 +76,10 @@ function SignedIn({ token, onSignOut }: { token: string; onSignOut: (message?: s
       </div>
       {/* both stay mounted, so switching tabs never loses unsaved work */}
       <div role="tabpanel" id="panel-cultivars" aria-labelledby="tab-cultivars" hidden={tab !== 'cultivars'}>
-        <CultivarEditor token={token} onSignOut={onSignOut} />
+        <CultivarEditor token={token} onSignOut={onSignOut} openId={openId} />
+      </div>
+      <div role="tabpanel" id="panel-labels" aria-labelledby="tab-labels" hidden={tab !== 'labels'}>
+        <QrLabels />
       </div>
       <div role="tabpanel" id="panel-banner" aria-labelledby="tab-banner" hidden={tab !== 'banner'}>
         <BannerEditor token={token} onSignOut={onSignOut} />
@@ -79,8 +88,9 @@ function SignedIn({ token, onSignOut }: { token: string; onSignOut: (message?: s
   );
 }
 
-function LoginForm({ notice, onSignedIn }: { notice: string; onSignedIn: (token: string) => void }) {
+function LoginForm({ notice, onSignedIn }: { notice: string; onSignedIn: (token: string, remember: boolean) => void }) {
   const [password, setPassword] = useState('');
+  const [remember, setRemember] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -90,7 +100,7 @@ function LoginForm({ notice, onSignedIn }: { notice: string; onSignedIn: (token:
     setError('');
     try {
       const r = await call('/login', { method: 'POST', body: JSON.stringify({ password }) });
-      if (r.ok) onSignedIn(r.data.token);
+      if (r.ok) onSignedIn(r.data.token, remember);
       else setError(r.data.error || 'Sign-in failed.');
     } catch {
       setError("Couldn't reach the admin service. Check that it's running.");
@@ -114,6 +124,16 @@ function LoginForm({ notice, onSignedIn }: { notice: string; onSignedIn: (token:
         onChange={(e) => setPassword(e.target.value)}
         className="mt-1 w-full border border-line px-3 py-2 text-sm"
       />
+      <label className="mt-4 flex items-start gap-3 text-sm">
+        <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="mt-0.5 h-5 w-5 shrink-0" />
+        <span>
+          <span className="font-medium">Keep me signed in on this device</span>
+          <span className="block text-muted">
+            For up to 8 hours, even after closing the browser, so scanned QR labels open the editor.
+            Not on a shared computer.
+          </span>
+        </span>
+      </label>
       {error && <p role="alert" className="mt-3 text-sm font-medium text-[#B3261E]">{error}</p>}
       <button type="submit" disabled={busy} className="mt-5 bg-uf-blue px-5 py-3 font-semibold text-white disabled:opacity-60">
         {busy ? 'Signing in…' : 'Sign in'}

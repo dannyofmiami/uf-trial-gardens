@@ -14,16 +14,21 @@ export function derive(list, evaluations, { duplicateImageLinks = 0 } = {}) {
   for (const [id, evals] of byCultivar) {
     evals.sort((a, b) => a.date.localeCompare(b.date));
     const latest = evals[evals.length - 1];
+    // a plant that died has no current rating (N/A), whatever its last scores were
+    const diedOn = evals.find((e) => e.dead)?.date;
     Object.assign(byId.get(id), {
-      currentAvg: latest.avg,
+      currentAvg: diedOn ? null : latest.avg,
       latestEvaluation: latest.date,
       evaluationCount: evals.length,
-      latestScores: {
-        heatResistance: latest.heatResistance,
-        uniformity: latest.uniformity,
-        flowerPower: latest.flowerPower,
-        foliage: latest.foliage,
-      },
+      latestScores: diedOn
+        ? { heatResistance: null, uniformity: null, flowerPower: null, foliage: null }
+        : {
+            heatResistance: latest.heatResistance,
+            uniformity: latest.uniformity,
+            flowerPower: latest.flowerPower,
+            foliage: latest.foliage,
+          },
+      ...(diedOn ? { diedOn } : {}),
     });
   }
 

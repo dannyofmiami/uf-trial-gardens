@@ -67,14 +67,16 @@ export function ScoreBar({ value, code, label }: { value: number | null; code: s
   );
 }
 
-export function AvgBadge({ value, size = 'md' }: { value: number | null; size?: 'md' | 'lg' }) {
+// dead: the plant died, so there's no rating at all (N/A), not just none yet
+export function AvgBadge({ value, size = 'md', dead = false }: { value: number | null; size?: 'md' | 'lg'; dead?: boolean }) {
   const dims = size === 'lg' ? 'h-20 w-20 text-3xl' : 'h-12 w-12 text-base';
+  const v = dead ? null : value;
   return (
     <span
-      className={`${dims} ${scoreTone(value)} grid shrink-0 place-items-center font-display font-bold tabular-nums`}
-      aria-label={value === null ? 'Not yet scored' : `Average score ${value.toFixed(1)} of 5`}
+      className={`${dims} ${scoreTone(v)} grid shrink-0 place-items-center font-display font-bold tabular-nums`}
+      aria-label={dead ? 'No rating: the plant died' : v === null ? 'Not yet scored' : `Average score ${v.toFixed(1)} of 5`}
     >
-      {value === null ? '—' : value.toFixed(1)}
+      {dead ? 'N/A' : v === null ? '—' : v.toFixed(1)}
     </span>
   );
 }
@@ -86,9 +88,9 @@ export function CultivarCard({ c }: { c: Cultivar }) {
       className="group flex flex-col border border-line bg-white transition hover:border-uf-orange"
     >
       <div className="relative">
-        <TrialPhoto c={c} variant="card" className="h-40 w-full" />
+        <TrialPhoto c={c} variant="card" className="h-40 w-full" dead={!!c.diedOn} />
         <span className="absolute right-0 top-0">
-          <AvgBadge value={c.currentAvg} />
+          <AvgBadge value={c.currentAvg} dead={!!c.diedOn} />
         </span>
       </div>
       <div className="flex-1 p-4">

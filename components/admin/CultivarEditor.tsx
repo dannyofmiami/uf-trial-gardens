@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
-  cultivars, facets, fmtDate, getEvaluations, photoSrc, trialHref, CATEGORIES, SCALE,
+  cultivars, facets, firstDeadRound, fmtDate, getEvaluations, photoSrc, trialHref, CATEGORIES, SCALE,
   type Cultivar, type Evaluation,
 } from '@/lib/data';
 import {
@@ -23,6 +23,8 @@ import RoundPhotos from '@/components/admin/RoundPhotos';
 type Draft = { fields: CultivarFields; evals: Evaluation[] };
 // set inside an added trial's form, which has no spreadsheet values to compare with
 const AddedContext = createContext(false);
+// the first round the draft marks the plant dead on, for the round cards
+const DiedContext = createContext<string | undefined>(undefined);
 type Errors = Record<string, string>;
 
 const COLORS = ['Red', 'Pink', 'Orange', 'Yellow', 'White', 'Blue', 'Purple', 'Multicolor', 'Unknown'];
@@ -51,7 +53,10 @@ const countChanges = (e: CultivarEdit) =>
   + (e.removedRounds?.length ?? 0);
 const today = () => new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD, local time
 
-export default function CultivarEditor({ token, onSignOut }: { token: string; onSignOut: (message?: string) => void }) {
+export default function CultivarEditor({ token, onSignOut, openId }: {
+  token: string; onSignOut: (message?: string) => void;
+  openId?: string;   // a trial to open straight away (from a scanned QR label)
+}) {
   const [edits, setEdits] = useState<EditsFile>(EMPTY_EDITS);
   const [loaded, setLoaded] = useState(false);
   const [query, setQuery] = useState('');
@@ -73,6 +78,17 @@ export default function CultivarEditor({ token, onSignOut }: { token: string; on
       .catch(() => setStatus({ kind: 'error', text: "Couldn't load saved changes." }))
       .finally(() => setLoaded(true));
   }, []);
+
+  // opened from a QR label: go to that trial once the saved changes (and added trials) are in
+  const [opened, setOpened] = useState<'yes' | 'missing' | null>(null);
+  useEffect(() => {
+    if (!loaded || !openId || opened) return;
+    if (cultivars.some((c) => c.id === openId) || edits.cultivars[openId]?.added) {
+      setSelectedId(openId);
+      setOpened('yes');
+      requestAnimationFrame(() => formRef.current?.scrollIntoView({ block: 'start' }));
+    } else setOpened('missing');
+  }, [loaded, openId, opened, edits]);
 
   const selectedEdit = edits.cultivars[selectedId];
   const isPending = pending?.id === selectedId;
@@ -122,8 +138,8 @@ export default function CultivarEditor({ token, onSignOut }: { token: string; on
     if (unsaved && !confirm(`Discard your unsaved changes to ${draft!.fields.name || 'this new trial'}?`)) return;
     const id = newTrialId();
     const fields: CultivarFields = from
-      ? { ...from, year: (from.year ?? new Date().getFullYear()) + 1, lightExposure: '' }
-      : { name: '', genus: '', supplier: null, flowerColor: 'Unknown', year: new Date().getFullYear() + 1, status: 'In Ground', lightExposure: '' };
+      ? { ...from, year: (from.year ?? new Date().getFullYear()) + 1, lightExposure: '', comments: null }
+      : { name: '', genus: '', supplier: null, flowerColor: 'Unknown', year: new Date().getFullYear() + 1, status: 'In Ground', lightExposure: '', comments: null };
     setPending({ id, draft: { fields, evals: [] } });
     setSelectedId(id);
     setErrors({});
@@ -315,6 +331,11 @@ export default function CultivarEditor({ token, onSignOut }: { token: string; on
       {/* ---- edit it ---- */}
       <AddedContext.Provider value={isAdded}>
       <form ref={formRef} onSubmit={save} noValidate aria-label={`Edit ${draft.fields.name || 'new trial'}`} className="min-w-0">
+        {opened === 'missing' && (
+          <p role="alert" className={`mb-4 border border-line bg-white p-3 ${errorText}`}>
+            That QR label&rsquo;s trial isn&rsquo;t on the site (it may have been deleted). Pick a trial from the list.
+          </p>
+        )}
         <div className="flex flex-wrap items-center gap-4 border border-line bg-white p-4">
           {thumb ? (
             // eslint-disable-next-line @next/next/no-img-element
@@ -403,6 +424,17 @@ export default function CultivarEditor({ token, onSignOut }: { token: string; on
               />
               <WasHint value={original.fields.status} current={draft.fields.status} onUse={() => setField('status', original.fields.status)} />
             </Panel>
+
+            <Panel title="Comments">
+              <Field id="f-comments" label="Researcher comments" hint="optional, shown on the public page" error={errors.comments}>
+                <textarea
+                  id="f-comments" rows={5} maxLength={2000}
+                  value={draft.fields.comments ?? ''}
+                  onChange={(e) => setField('comments', e.target.value || null)}
+                  className={inputClass}
+                />
+              </Field>
+            </Panel>
           </div>
 
           <Panel title="Evaluation rounds">
@@ -414,6 +446,7 @@ export default function CultivarEditor({ token, onSignOut }: { token: string; on
             {draft.evals.length === 0 && (
               <p className="border border-dashed border-line p-4 text-sm text-muted">No rounds yet. Add the first one below.</p>
             )}
+            <DiedContext.Provider value={firstDeadRound(draft.evals)}>
             {draft.evals.map((e, i) => (
               <RoundCard
                 key={e.date}
@@ -429,6 +462,7 @@ export default function CultivarEditor({ token, onSignOut }: { token: string; on
                 onRemove={() => removeRound(e.date)}
               />
             ))}
+            </DiedContext.Provider>
             {removedSheetRounds.length > 0 && (
               <p className="border-l-4 border-uf-orange pl-2 text-sm text-muted">
                 Removed from the spreadsheet&rsquo;s rounds:{' '}
@@ -573,6 +607,9 @@ function RoundCard({ c, index, round, original, errors, token, onSignOut, onChan
     : cultivars.find((x) => x.id === c.id)?.images.find((i) => i.date === round.date && i.mirrored);
   const scoresChanged = !original || CATEGORIES.some((cat) => round[cat.key] !== original[cat.key]);
   const avg = scoresChanged ? roundAverage(round) : round.avg;
+  // dead at this round or an earlier one: the public page shows N/A from here on
+  const died = useContext(DiedContext);
+  const deadHere = !!died && round.date >= died;
   const id = (k: string) => `r-${round.date}-${k}`;
 
   return (
@@ -584,7 +621,7 @@ function RoundCard({ c, index, round, original, errors, token, onSignOut, onChan
         </div>
         <div className="flex items-center gap-2">
           <span className="text-xs text-muted">Average</span>
-          <AvgBadge value={avg} />
+          <AvgBadge value={avg} dead={deadHere} />
         </div>
         <button
           type="button" onClick={onRemove}
@@ -596,6 +633,23 @@ function RoundCard({ c, index, round, original, errors, token, onSignOut, onChan
       </header>
 
       <div className="grid gap-3 p-3 sm:grid-cols-2">
+        <div className="sm:col-span-2">
+          <label className="flex items-center gap-3 text-sm font-medium">
+            <input
+              type="checkbox" className="h-5 w-5"
+              checked={!!round.dead}
+              onChange={(e) => onChange({ dead: e.target.checked })}
+            />
+            Plant died
+          </label>
+          {deadHere && (
+            <p className="mt-1 text-xs text-muted">
+              {round.dead
+                ? 'The public page shows this round and every later one as N/A, with the generic plant picture instead of photos.'
+                : `Shown as N/A: the plant was marked dead on ${fmtDate(died!)}.`}
+            </p>
+          )}
+        </div>
         {CATEGORIES.map((cat) => {
           const changed = !!original && round[cat.key] !== original[cat.key];
           return (
@@ -637,7 +691,7 @@ function RoundCard({ c, index, round, original, errors, token, onSignOut, onChan
           {errors[`${round.date}.photos`] && <p className={`mt-1 ${errorText}`}>{errors[`${round.date}.photos`]}</p>}
         </div>
         <div className="sm:col-span-2">
-          <Field id={id('notes')} label="Notes" hint="optional, shown with this round's photos" error={errors[`${round.date}.notes`]}>
+          <Field id={id('notes')} label="Notes" hint="optional, shown on the public page with this round" error={errors[`${round.date}.notes`]}>
             <textarea
               id={id('notes')} rows={2} maxLength={500}
               value={round.notes ?? ''}
