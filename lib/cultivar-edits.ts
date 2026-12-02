@@ -7,7 +7,7 @@
 // trials (e.g. the same cultivar again in 2027), which have no spreadsheet row behind them.
 
 import { useEffect, useState } from 'react';
-import { getEvaluations, withBase, type Cultivar, type Evaluation, type Scores, type TrialImage } from '@/lib/data';
+import { firstDeadRound, getEvaluations, withBase, type Cultivar, type Evaluation, type Scores, type TrialImage } from '@/lib/data';
 import { photoPath, thumbName } from '@/lib/cultivar-validate.mjs';
 import { ADMIN_DEMO, demoCultivarEdits, loadDemoPhotos } from '@admin-demo';
 
@@ -15,11 +15,13 @@ export const EDITS_PATH = '/content/cultivar-edits.json';
 
 export type CultivarFields = Pick<Cultivar, 'name' | 'genus' | 'supplier' | 'flowerColor' | 'year' | 'status'> & {
   lightExposure: string;   // '' when not recorded
+  comments: string | null; // the researchers' comments, shown on the public page
 };
 export type RoundEdit = Partial<Scores> & {
   notes?: string | null;
   photos?: string[];      // photos uploaded in /admin, in order (lib/cultivar-validate.mjs)
   hidePhoto?: boolean;    // the spreadsheet's photo for this round taken out
+  dead?: boolean;         // the plant was found dead at this round
 };
 export type CultivarEdit = {
   fields: Partial<CultivarFields>;
@@ -43,7 +45,7 @@ export function roundAverage(s: Partial<Scores>): number | null {
 export function fieldsOf(c: Cultivar): CultivarFields {
   return {
     name: c.name, genus: c.genus, supplier: c.supplier, flowerColor: c.flowerColor,
-    year: c.year, status: c.status, lightExposure: c.lightExposure ?? '',
+    year: c.year, status: c.status, lightExposure: c.lightExposure ?? '', comments: c.comments ?? null,
   };
 }
 
@@ -104,10 +106,13 @@ export function applyToCultivar(c: Cultivar, edit: CultivarEdit | undefined): Cu
   if (touchesRounds(edit) || edit.added) {
     const evals = applyToEvaluations(getEvaluations(c.id), edit);
     const latest = evals[0];
+    const diedOn = firstDeadRound(evals);
     next.evaluationCount = evals.length;
     next.latestEvaluation = latest?.date ?? '';
-    next.latestScores = latest ? Object.fromEntries(SCORE_KEYS.map((k) => [k, latest[k]])) as Scores : { ...NO_SCORES };
-    next.currentAvg = latest?.avg ?? null;
+    // a plant that died has no current rating: N/A
+    next.latestScores = latest && !diedOn ? Object.fromEntries(SCORE_KEYS.map((k) => [k, latest[k]])) as Scores : { ...NO_SCORES };
+    next.currentAvg = diedOn ? null : latest?.avg ?? null;
+    if (diedOn) next.diedOn = diedOn; else delete next.diedOn;
   }
   return next;
 }
@@ -134,6 +139,7 @@ const roundValues = (e: Evaluation): RoundEdit => ({
   ...Object.fromEntries(SCORE_KEYS.map((k) => [k, e[k]])), notes: e.notes || null,
   ...(e.photos?.length ? { photos: e.photos } : {}),
   ...(e.hidePhoto ? { hidePhoto: true } : {}),
+  ...(e.dead ? { dead: true } : {}),
 });
 const samePhotos = (a: string[] | undefined, b: string[] | undefined) => (a ?? []).join() === (b ?? []).join();
 
@@ -156,6 +162,7 @@ export function diffEdit(
     if ((d.notes || null) !== (o.notes || null)) r.notes = d.notes || null;
     if (!samePhotos(d.photos, o.photos)) r.photos = d.photos ?? [];
     if (!!d.hidePhoto !== !!o.hidePhoto) r.hidePhoto = !!d.hidePhoto;
+    if (!!d.dead !== !!o.dead) r.dead = !!d.dead;
     if (Object.keys(r).length) rounds[o.date] = r;
   }
   for (const d of draft.evals) {

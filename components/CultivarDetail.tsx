@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
-  fmtDate, imageForDate, imagesForDate, latestMirroredImage, photoSrc, CATEGORIES,
+  asShown, fmtDate, imageForDate, imagesForDate, isDeadOn, latestMirroredImage, photoSrc, CATEGORIES,
   type Cultivar, type Evaluation, type TrialData,
 } from '@/lib/data';
 import { Section, ScoreBar, AvgBadge } from '@/components/Ui';
@@ -18,21 +18,33 @@ export default function CultivarDetail({
   // corrections saved in /admin, layered over the built data once they load
   const edit = useCultivarEdits().cultivars[built.id];
   const c = applyToCultivar(built, edit);
-  const evals = applyToEvaluations(builtEvals, edit);
+  // from the round a plant died on, its scores and average show as N/A
+  const evals = asShown(applyToEvaluations(builtEvals, edit));
   const latest = evals[0];
-  const [selectedDate, setSelectedDate] = useState(
-    latestMirroredImage(c)?.date ?? latest?.date,
-  );
+  const dead = !!c.diedOn;
+  // a plant that died opens on the round it was found dead; otherwise on its latest photo
+  const [pickedDate, setSelectedDate] = useState<string | undefined>(undefined);
+  const selectedDate = pickedDate ?? c.diedOn ?? latestMirroredImage(c)?.date ?? latest?.date;
+  const deadHere = !!selectedDate && isDeadOn(c, selectedDate);
   // a round can have several photos; the hero shows one at a time
-  const heroImages = selectedDate ? imagesForDate(c, selectedDate) : [];
+  const heroImages = selectedDate && !deadHere ? imagesForDate(c, selectedDate) : [];
   const [photoIndex, setPhotoIndex] = useState(0);
   const shown = Math.min(photoIndex, Math.max(0, heroImages.length - 1));
-  const heroImage = heroImages[shown] ?? (selectedDate ? imageForDate(c, selectedDate) : undefined);
-  const step = (by: number) => setPhotoIndex((shown + by + heroImages.length) % heroImages.length);
+  const heroImage = heroImages[shown] ?? (selectedDate && !deadHere ? imageForDate(c, selectedDate) : undefined);
+  // every photo of the trial, oldest first (rounds after the plant died have none): the
+  // arrows and swipes step through all of them, on into the next round
+  const allPhotos = c.images.filter((i) => i.mirrored && !isDeadOn(c, i.date));
+  const at = heroImage ? allPhotos.indexOf(heroImage) : -1;
+  const step = (by: number) => {
+    if (allPhotos.length < 2) return;
+    const next = allPhotos[((at < 0 ? 0 : at) + by + allPhotos.length) % allPhotos.length];
+    setSelectedDate(next.date);
+    setPhotoIndex(imagesForDate(c, next.date).indexOf(next));
+  };
   const [lightboxOpen, setLightboxOpen] = useState(false);
-  // arrow keys page through a round's photos in the full-screen viewer
+  // arrow keys page through the photos in the full-screen viewer
   useEffect(() => {
-    if (!lightboxOpen || heroImages.length < 2) return;
+    if (!lightboxOpen || allPhotos.length < 2) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'ArrowRight') step(1);
       if (e.key === 'ArrowLeft') step(-1);
@@ -55,8 +67,11 @@ export default function CultivarDetail({
   const openRound = (date: string, row: HTMLElement) => {
     setSelectedDate(date);
     setPhotoIndex(0);
-    if (imagesForDate(c, date).length) openLightbox(row);
+    if (!isDeadOn(c, date) && imagesForDate(c, date).length) openLightbox(row);
   };
+  const swipe = useSwipe(step);
+  const selectedNote = selectedDate ? evals.find((e) => e.date === selectedDate)?.notes : null;
+  const roundNotes = evals.filter((e) => e.notes);
 
   return (
     <>
@@ -73,6 +88,7 @@ export default function CultivarDetail({
             <div>
               {heroImage?.mirrored ? (
                 <>
+                  <div className="relative" {...swipe}>
                   <button
                     ref={heroButton}
                     type="button"
@@ -82,14 +98,22 @@ export default function CultivarDetail({
                   >
                     <TrialPhoto c={c} image={heroImage} className="aspect-[4/3] w-full" />
                   </button>
+                  {allPhotos.length > 1 && (
+                    <>
+                      <HeroArrow dir={-1} onClick={() => step(-1)} />
+                      <HeroArrow dir={1} onClick={() => step(1)} />
+                    </>
+                  )}
+                  </div>
                   <PhotoLightbox
+                    onSwipe={step}
                     open={lightboxOpen}
                     onClose={closeLightbox}
                     src={photoSrc(heroImage.local)}
                     alt={`${c.name} (${c.genus}), photographed ${fmtDate(heroImage.date)}`}
                     caption={`${c.name} · ${fmtDate(heroImage.date)}${heroImages.length > 1 ? ` · ${shown + 1} of ${heroImages.length}` : ''}`}
                   >
-                    {heroImages.length > 1 && (
+                    {allPhotos.length > 1 && (
                       // clicks outside the photo close the viewer, so these keep theirs
                       <div className="mb-3 flex items-center justify-center gap-3" onClick={(e) => e.stopPropagation()}>
                         <button type="button" onClick={() => step(-1)} className="min-h-11 border border-white/40 px-4 text-sm font-semibold hover:bg-white/10">
@@ -104,7 +128,7 @@ export default function CultivarDetail({
                   </PhotoLightbox>
                 </>
               ) : (
-                <TrialPhoto c={c} image={heroImage} className="aspect-[4/3] w-full" />
+                <TrialPhoto c={c} image={heroImage} dead={deadHere} className="aspect-[4/3] w-full" />
               )}
               {heroImages.length > 1 && (
                 <div className="mt-2 flex gap-2" role="group" aria-label="Photos from this round">
@@ -124,11 +148,12 @@ export default function CultivarDetail({
               )}
               {selectedDate && (
                 <p className="mt-2 font-sans text-[0.8125rem] uppercase tracking-[.05em] text-muted">
-                  {selectedDate === latestMirroredImage(c)?.date ? 'Latest photo' : 'Showing'}
+                  {deadHere ? 'Plant died' : selectedDate === latestMirroredImage(c)?.date ? 'Latest photo' : 'Showing'}
                   {' · '}
-                  {fmtDate(selectedDate)}
+                  {fmtDate(deadHere ? c.diedOn! : selectedDate)}
                 </p>
               )}
+              {selectedNote && <p className="mt-1 text-sm text-ink">Note: {selectedNote}</p>}
             </div>
 
             <div>
@@ -141,13 +166,15 @@ export default function CultivarDetail({
               <p className="mt-2 font-serif text-xl text-muted">{c.genus}</p>
 
               <div className="mt-5 flex flex-wrap items-center gap-3">
-                <AvgBadge value={c.currentAvg} size="lg" />
+                <AvgBadge value={c.currentAvg} size="lg" dead={dead} />
                 <div>
                   <p className="font-sans text-[0.8125rem] uppercase tracking-[.05em] text-muted">
                     Current AVG
                   </p>
                   <p className="text-sm text-muted">
-                    {c.evaluationCount
+                    {dead
+                      ? `The plant died during the trial (found ${fmtDate(c.diedOn!)}), so it has no current rating.`
+                      : c.evaluationCount
                       ? `across ${c.evaluationCount} evaluation${c.evaluationCount === 1 ? '' : 's'} · latest ${fmtDate(c.latestEvaluation)}`
                       : 'No evaluations yet'}
                   </p>
@@ -155,7 +182,7 @@ export default function CultivarDetail({
               </div>
 
               <div className="mt-5 flex flex-wrap gap-2">
-                {[c.year ? `Trial ${c.year}` : null, c.status, c.lightExposure, c.flowerColor, c.supplier ? `Supplier: ${c.supplier}` : null]
+                {[dead ? 'Died during trial' : null, c.year ? `Trial ${c.year}` : null, c.status, c.lightExposure, c.flowerColor, c.supplier ? `Supplier: ${c.supplier}` : null]
                   .filter(Boolean)
                   .map((chip) => (
                     <span key={chip as string} className="border border-line px-3 py-1 font-sans text-[0.8125rem] text-muted">
@@ -163,6 +190,15 @@ export default function CultivarDetail({
                     </span>
                   ))}
               </div>
+
+              {c.comments && (
+                <section aria-labelledby="comments-heading" className="mt-6 border-l-4 border-uf-blue bg-ground px-4 py-3">
+                  <h2 id="comments-heading" className="font-sans text-[0.8125rem] font-semibold uppercase tracking-[.05em] text-uf-blue">
+                    Researcher comments
+                  </h2>
+                  <p className="mt-1 whitespace-pre-line font-serif text-base leading-relaxed">{c.comments}</p>
+                </section>
+              )}
 
               {meta.sponsors.length > 0 && (
                 <ul className="mt-4 space-y-1 text-sm text-muted">
@@ -193,11 +229,17 @@ export default function CultivarDetail({
               <h2 className="font-display text-xl font-bold">Latest evaluation</h2>
               <p className="font-mono text-sm text-muted">{fmtDate(latest.date)}</p>
             </div>
-            <div className="mt-6 grid gap-5 sm:grid-cols-2">
-              {CATEGORIES.map((cat) => (
-                <ScoreBar key={cat.key} value={latest[cat.key]} code={cat.code} label={cat.label} />
-              ))}
-            </div>
+            {latest.dead ? (
+              <p className="mt-4 text-sm text-muted">
+                N/A: the plant had died by this round, so it wasn&rsquo;t scored.
+              </p>
+            ) : (
+              <div className="mt-6 grid gap-5 sm:grid-cols-2">
+                {CATEGORIES.map((cat) => (
+                  <ScoreBar key={cat.key} value={latest[cat.key]} code={cat.code} label={cat.label} />
+                ))}
+              </div>
+            )}
           </div>
         )}
 
@@ -233,7 +275,7 @@ export default function CultivarDetail({
               )}
               {evals.map((e) => {
                 const selected = e.date === selectedDate;
-                const photoCount = imagesForDate(c, e.date).length;
+                const photoCount = e.dead ? 0 : imagesForDate(c, e.date).length;
                 const hasPhoto = photoCount > 0;
                 return (
                   <tr
@@ -243,7 +285,7 @@ export default function CultivarDetail({
                     aria-pressed={selected}
                     aria-label={hasPhoto
                       ? `View the ${photoCount > 1 ? `${photoCount} photos` : 'photo'} from the ${fmtDate(e.date)} round full screen`
-                      : `Select the ${fmtDate(e.date)} round (no photo on file)`}
+                      : `Select the ${fmtDate(e.date)} round (${e.dead ? 'plant died' : 'no photo on file'})`}
                     onClick={(ev) => openRound(e.date, ev.currentTarget)}
                     onKeyDown={(ev) => {
                       if (ev.key === 'Enter' || ev.key === ' ') {
@@ -263,6 +305,7 @@ export default function CultivarDetail({
                           c={c}
                           variant="round"
                           image={imagesForDate(c, e.date)[0] ?? imageForDate(c, e.date)}
+                          dead={e.dead}
                           className="h-14 w-14"
                         />
                         {photoCount > 1 && (
@@ -274,11 +317,11 @@ export default function CultivarDetail({
                     </td>
                     {CATEGORIES.map((cat) => (
                       <td key={cat.key} data-label={cat.label} className="px-4 py-3 font-mono tabular-nums">
-                        {e[cat.key]?.toFixed(1) ?? '—'}
+                        {e.dead ? 'N/A' : e[cat.key]?.toFixed(1) ?? '—'}
                       </td>
                     ))}
                     <td data-label="Average" className="px-4 py-3 font-mono font-bold tabular-nums">
-                      {e.avg?.toFixed(1) ?? '—'}
+                      {e.dead ? 'N/A' : e.avg?.toFixed(1) ?? '—'}
                     </td>
                   </tr>
                 );
@@ -286,6 +329,23 @@ export default function CultivarDetail({
             </tbody>
           </table>
         </div>
+        {dead && (
+          <p className="mt-3 text-sm text-muted">N/A: the plant had died by that round, so there are no scores.</p>
+        )}
+
+        {roundNotes.length > 0 && (
+          <>
+            <h2 className="mt-12 font-display text-xl font-bold">Notes from each round</h2>
+            <ul className="mt-4 divide-y divide-line border border-line bg-white">
+              {roundNotes.map((e) => (
+                <li key={e.date} className="grid gap-1 px-4 py-3 sm:grid-cols-[9rem_1fr]">
+                  <span className="font-mono text-sm text-muted">{fmtDate(e.date)}</span>
+                  <p className="whitespace-pre-line text-sm">{e.notes}</p>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
       </Section>
     </>
   );
@@ -350,4 +410,36 @@ function FactPanel({ title, footnote, rows }: {
       {footnote && <p className="mt-auto pt-2 text-[0.75rem] text-white/80 [@media(max-height:500px)]:pt-0.5">{footnote}</p>}
     </div>
   );
+}
+
+// Photo arrows over the hero: step through all the trial's photos, across rounds.
+function HeroArrow({ dir, onClick }: { dir: 1 | -1; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={dir < 0 ? 'Previous photo' : 'Next photo'}
+      className={`absolute top-1/2 ${dir < 0 ? 'left-2' : 'right-2'} grid h-10 w-10 -translate-y-1/2 place-items-center rounded-full bg-black/55 text-white transition hover:bg-black/75 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white`}
+    >
+      <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+        <path d={dir < 0 ? 'M15 5l-7 7 7 7' : 'M9 5l7 7-7 7'} />
+      </svg>
+    </button>
+  );
+}
+
+// A sideways swipe on a touch screen steps to the next or previous photo.
+export function useSwipe(step: (by: 1 | -1) => void) {
+  const start = useRef<{ x: number; y: number } | null>(null);
+  return {
+    onTouchStart: (e: React.TouchEvent) => { start.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }; },
+    onTouchEnd: (e: React.TouchEvent) => {
+      const s = start.current;
+      start.current = null;
+      if (!s) return;
+      const dx = e.changedTouches[0].clientX - s.x;
+      const dy = e.changedTouches[0].clientY - s.y;
+      if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.5) step(dx < 0 ? 1 : -1);
+    },
+  };
 }

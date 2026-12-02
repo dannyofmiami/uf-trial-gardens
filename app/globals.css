@@ -61,3 +61,11 @@ ul.blue-arrow-list::marker { color: var(--color-uf-orange); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* QR labels (components/admin/QrLabels.tsx): print only the label sheet, nothing else */
+@media print {
+  body.qr-printing > :not(#qr-print) { display: none !important; }
+  body.qr-printing #qr-print { display: block !important; }
+  body.qr-printing { background: #fff; }
+  @page { margin: 0.4in; }
+}

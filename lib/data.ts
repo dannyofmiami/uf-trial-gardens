@@ -33,6 +33,8 @@ export type Cultivar = {
   latestScores: Scores;
   awards?: string[];
   addedInAdmin?: boolean;      // a trial created in /admin (see lib/cultivar-edits.ts)
+  diedOn?: string;             // first round the plant was found dead; from then on everything is N/A
+  comments?: string | null;    // the researchers' comments on this trial, written in /admin
 };
 
 export type Evaluation = Scores & {
@@ -44,6 +46,7 @@ export type Evaluation = Scores & {
   // set by edits saved in /admin (lib/cultivar-edits.ts), never by the import
   photos?: string[];     // uploaded photo files, in order
   hidePhoto?: boolean;   // the spreadsheet's photo for this round taken out
+  dead?: boolean;        // the plant was dead at this round ("dead" in the sheet, or marked in /admin)
 };
 
 export type Award = {
@@ -127,6 +130,22 @@ export const photoSrc = (path: string) => localPhotos.get(path) ?? withBase(path
 
 export const getEvaluations = (id: string) =>
   evaluations.filter((e) => e.cultivarId === id).sort((a, b) => b.date.localeCompare(a.date));
+
+// A plant that dies stays dead: its first dead round and every later one count as dead.
+export const firstDeadRound = (evals: Pick<Evaluation, 'date' | 'dead'>[]) =>
+  evals.filter((e) => e.dead).map((e) => e.date).sort()[0];
+
+// The rounds as the public sees them: from the death on, no scores and no average (N/A).
+export function asShown(evals: Evaluation[]): Evaluation[] {
+  const died = firstDeadRound(evals);
+  if (!died) return evals;
+  return evals.map((e) => (e.date >= died
+    ? { ...e, dead: true, heatResistance: null, uniformity: null, flowerPower: null, foliage: null, avg: null }
+    : e));
+}
+
+// photos to show for a round: none once the plant is dead
+export const isDeadOn = (c: Pick<Cultivar, 'diedOn'>, date: string) => !!c.diedOn && date >= c.diedOn;
 
 export const CATEGORIES = [
   { key: 'heatResistance', code: 'RES', label: 'Heat Resistance',
