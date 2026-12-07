@@ -85,7 +85,7 @@ test.describe('Florida First Flush branding', () => {
     expect(await loaded(page, 'img[src*="/brand/first-flush-art"]')).toContain(true);
   });
 
-  test('Participants: Plant Source logos, nothing else on the cards', async ({ page }) => {
+  test('Participants: Plant Source and Industry Partners logos, nothing else on the cards', async ({ page }) => {
     await page.goto('/partners/');
     await page.waitForLoadState('networkidle');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Participants');
@@ -94,6 +94,12 @@ test.describe('Florida First Flush branding', () => {
     expect(logos.length).toBe(await sources.getByRole('listitem').count());
     expect(logos.length).toBeGreaterThan(0);
     await expect(sources.getByRole('listitem').first()).toHaveText('');
+    // Industry Partners: same boxes, their own logos
+    const partners = page.getByRole('region', { name: 'Industry Partners' });
+    const partnerLogos = await loaded(page, '[aria-labelledby="group-industry-partners"] img[alt$=" logo"]');
+    expect(partnerLogos).toEqual([true, true]);
+    await expect(partners.getByRole('img', { name: "Harrell's logo" })).toBeVisible();
+    await expect(partners.getByRole('img', { name: 'Amerigrow-McGill logo' })).toBeVisible();
     expect(logos.every(Boolean)).toBe(true);
     // UF policy 12-023: recognition must say it is not an endorsement
     await expect(page.getByText('does not imply endorsement')).toBeVisible();
