@@ -26,8 +26,10 @@ const PLANT_SOURCES: Participant[] = [
   { name: 'Selecta', logo: '/partners/selecta.svg' },
 ];
 
-// shown once it has logos
-const INDUSTRY_PARTNERS: Participant[] = [];
+const INDUSTRY_PARTNERS: Participant[] = [
+  { name: 'Amerigrow-McGill', logo: '/partners/amerigrow-mcgill.webp' },
+  { name: "Harrell's", logo: '/partners/harrells.webp' },
+];
 
 export default function Participants() {
   return (
@@ -35,7 +37,7 @@ export default function Participants() {
       <PageHeader title="Participants" />
       <Section>
         <LogoGroup title="Plant Source" list={PLANT_SOURCES} />
-        {INDUSTRY_PARTNERS.length > 0 && <LogoGroup title="Industry Partners" list={INDUSTRY_PARTNERS} />}
+        <LogoGroup title="Industry Partners" list={INDUSTRY_PARTNERS} />
 
         {/* required by UF policy 12-023 wherever companies are recognized */}
         <p className="mt-10 text-xs text-muted">
