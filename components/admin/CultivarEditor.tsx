@@ -8,7 +8,7 @@ import {
 } from '@/lib/data';
 import {
   addedCultivar, applyToCultivar, applyToEvaluations, blankRound, diffEdit, fieldsOf, fullEdit, roundAverage,
-  EMPTY_EDITS, type CultivarEdit, type CultivarFields, type EditsFile,
+  EDITS_CHANGED, EMPTY_EDITS, type CultivarEdit, type CultivarFields, type EditsFile,
 } from '@/lib/cultivar-edits';
 import { LIGHT_EXPOSURES, newTrialId, trialKey } from '@/lib/cultivar-validate.mjs';
 import { AvgBadge } from '@/components/Ui';
@@ -73,10 +73,14 @@ export default function CultivarEditor({ token, onSignOut, openId }: {
   const formRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
-    call('/cultivars')
+    const load = () => call('/cultivars')
       .then((r) => { if (r.ok && r.data?.cultivars) setEdits(r.data); })
       .catch(() => setStatus({ kind: 'error', text: "Couldn't load saved changes." }))
       .finally(() => setLoaded(true));
+    load();
+    // trials added in the CSV import tab
+    addEventListener(EDITS_CHANGED, load);
+    return () => removeEventListener(EDITS_CHANGED, load);
   }, []);
 
   // opened from a QR label: go to that trial once the saved changes (and added trials) are in

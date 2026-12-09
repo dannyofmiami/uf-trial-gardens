@@ -12,6 +12,8 @@ import { photoPath, thumbName } from '@/lib/cultivar-validate.mjs';
 import { ADMIN_DEMO, demoCultivarEdits, loadDemoPhotos } from '@admin-demo';
 
 export const EDITS_PATH = '/content/cultivar-edits.json';
+// fired in /admin after trials are imported, so every tab reloads the saved trials
+export const EDITS_CHANGED = 'cultivar-edits-changed';
 
 export type CultivarFields = Pick<Cultivar, 'name' | 'genus' | 'supplier' | 'flowerColor' | 'year' | 'status'> & {
   lightExposure: string;   // '' when not recorded
@@ -195,8 +197,10 @@ export function useCultivarEdits(): EditsFile {
   const [edits, setEdits] = useState<EditsFile>(EMPTY_EDITS);
   useEffect(() => {
     let cancelled = false;
-    loadCultivarEdits().then((e) => { if (!cancelled) setEdits(e); });
-    return () => { cancelled = true; };
+    const load = () => loadCultivarEdits().then((e) => { if (!cancelled) setEdits(e); });
+    load();
+    addEventListener(EDITS_CHANGED, load);
+    return () => { cancelled = true; removeEventListener(EDITS_CHANGED, load); };
   }, []);
   return edits;
 }
