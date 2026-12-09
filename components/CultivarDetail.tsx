@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
-  asShown, fmtDate, imageForDate, imagesForDate, isDeadOn, latestMirroredImage, photoSrc, CATEGORIES,
-  type Cultivar, type Evaluation, type TrialData,
+  asShown, fmtDate, imageForDate, imagesForDate, isDeadOn, latestMirroredImage, photoOnlyDates, photoSrc, takenOn, CATEGORIES,
+  type Cultivar, type Evaluation, type TrialData, type TrialImage,
 } from '@/lib/data';
 import { Section, ScoreBar, AvgBadge } from '@/components/Ui';
 import TrialPhoto from '@/components/TrialPhoto';
@@ -71,6 +71,13 @@ export default function CultivarDetail({
   };
   const swipe = useSwipe(step);
   const selectedNote = selectedDate ? evals.find((e) => e.date === selectedDate)?.notes : null;
+  // the history lists the rounds and, without scores, the days with only photos
+  const rows: { date: string; e?: Evaluation }[] = [
+    ...evals.map((e) => ({ date: e.date, e })),
+    ...photoOnlyDates(c, evals).map((date) => ({ date })),
+  ].sort((a, b) => b.date.localeCompare(a.date));
+  const photoOnly = !!selectedDate && !deadHere && !evals.some((e) => e.date === selectedDate);
+  const heroTaken = heroImage && !deadHere ? takenOn(heroImage) : undefined;
   const roundNotes = evals.filter((e) => e.notes);
 
   return (
@@ -93,7 +100,7 @@ export default function CultivarDetail({
                     ref={heroButton}
                     type="button"
                     onClick={(ev) => openLightbox(ev.currentTarget)}
-                    aria-label={`View larger photo of ${c.name}, ${fmtDate(heroImage.date)}${heroImages.length > 1 ? `, photo ${shown + 1} of ${heroImages.length}` : ''}`}
+                    aria-label={`View larger photo of ${c.name}, ${fmtDate(takenOn(heroImage))}${heroImages.length > 1 ? `, photo ${shown + 1} of ${heroImages.length}` : ''}`}
                     className="block w-full cursor-zoom-in focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-uf-blue"
                   >
                     <TrialPhoto c={c} image={heroImage} className="aspect-[4/3] w-full" />
@@ -110,8 +117,8 @@ export default function CultivarDetail({
                     open={lightboxOpen}
                     onClose={closeLightbox}
                     src={photoSrc(heroImage.local)}
-                    alt={`${c.name} (${c.genus}), photographed ${fmtDate(heroImage.date)}`}
-                    caption={`${c.name} · ${fmtDate(heroImage.date)}${heroImages.length > 1 ? ` · ${shown + 1} of ${heroImages.length}` : ''}`}
+                    alt={`${c.name} (${c.genus}), photographed ${fmtDate(takenOn(heroImage))}`}
+                    caption={`${c.name} · ${fmtDate(takenOn(heroImage))}${heroImage.takenOn ? ` · for the ${fmtDate(heroImage.date)} round` : ''}${heroImages.length > 1 ? ` · ${shown + 1} of ${heroImages.length}` : ''}`}
                   >
                     {allPhotos.length > 1 && (
                       // clicks outside the photo close the viewer, so these keep theirs
@@ -124,7 +131,7 @@ export default function CultivarDetail({
                         </button>
                       </div>
                     )}
-                    <PhotoFacts date={heroImage.date} e={evals.find((e) => e.date === heroImage.date)} />
+                    <PhotoFacts image={heroImage} e={evals.find((e) => e.date === heroImage.date)} />
                   </PhotoLightbox>
                 </>
               ) : (
@@ -151,6 +158,8 @@ export default function CultivarDetail({
                   {deadHere ? 'Plant died' : selectedDate === latestMirroredImage(c)?.date ? 'Latest photo' : 'Showing'}
                   {' · '}
                   {fmtDate(deadHere ? c.diedOn! : selectedDate)}
+                  {photoOnly && ' · photo only, not scored'}
+                  {!photoOnly && heroTaken && heroTaken !== selectedDate && ` round · photo taken ${fmtDate(heroTaken)}`}
                 </p>
               )}
               {selectedNote && <p className="mt-1 text-sm text-ink">Note: {selectedNote}</p>}
@@ -246,7 +255,8 @@ export default function CultivarDetail({
         <h2 className="mt-12 font-display text-xl font-bold">History</h2>
         <p className="mt-1 text-sm text-muted">
           Every dated evaluation with its four category scores. Click a round to view its photo full
-          screen, along with that round&rsquo;s scores and the weather that day.
+          screen, along with that round&rsquo;s scores and the weather the day it was taken. Days
+          with photos between rounds are listed too, without scores.
         </p>
 
         {/* [ifas] .stack on every table, .table-scroll when it's wide */}
@@ -268,13 +278,52 @@ export default function CultivarDetail({
               </tr>
             </thead>
             <tbody>
-              {evals.length === 0 && (
+              {rows.length === 0 && (
                 <tr className="border-t border-line">
                   <td colSpan={CATEGORIES.length + 3} className="px-4 py-6 text-center text-muted">No rounds recorded yet.</td>
                 </tr>
               )}
-              {evals.map((e) => {
-                const selected = e.date === selectedDate;
+              {rows.map(({ date, e }) => {
+                const selected = date === selectedDate;
+                if (!e) {
+                  const photos = imagesForDate(c, date);
+                  return (
+                    <tr
+                      key={date}
+                      role="button"
+                      tabIndex={0}
+                      aria-pressed={selected}
+                      aria-label={`View the ${photos.length > 1 ? `${photos.length} photos` : 'photo'} from ${fmtDate(date)} full screen (photo only, not scored)`}
+                      data-photo-only=""
+                      onClick={(ev) => openRound(date, ev.currentTarget)}
+                      onKeyDown={(ev) => {
+                        if (ev.key === 'Enter' || ev.key === ' ') {
+                          ev.preventDefault();
+                          openRound(date, ev.currentTarget);
+                        }
+                      }}
+                      className={`cursor-zoom-in border-t border-line transition hover:bg-ground ${selected ? 'bg-ground' : ''}`}
+                    >
+                      <th scope="row" data-label="Round" className="whitespace-nowrap px-4 py-3 text-left font-medium">
+                        {fmtDate(date)}
+                        {selected && <span className="ml-2 text-uf-blue">●</span>}
+                      </th>
+                      <td data-label="Photo" className="px-4 py-3">
+                        <span className="relative inline-block align-middle">
+                          <TrialPhoto c={c} variant="round" image={photos[0]} className="h-14 w-14" />
+                          {photos.length > 1 && (
+                            <span aria-hidden className="absolute bottom-0 right-0 bg-uf-blue px-1 text-[0.75rem] font-semibold text-white">
+                              +{photos.length - 1}
+                            </span>
+                          )}
+                        </span>
+                      </td>
+                      <td colSpan={CATEGORIES.length + 1} data-label="Scores" className="px-4 py-3 text-muted">
+                        Photo only, not scored
+                      </td>
+                    </tr>
+                  );
+                }
                 const photoCount = e.dead ? 0 : imagesForDate(c, e.date).length;
                 const hasPhoto = photoCount > 0;
                 return (
@@ -352,8 +401,8 @@ export default function CultivarDetail({
 }
 
 // Under the enlarged photo: that day's weather and the round's scores, side by side
-function PhotoFacts({ date, e }: { date: string; e: Evaluation | undefined }) {
-  const w = weatherForDate(date);
+function PhotoFacts({ image, e }: { image: TrialImage; e: Evaluation | undefined }) {
+  const w = weatherForDate(takenOn(image));
   return (
     <div className={`grid w-[min(34rem,calc(100vw-2rem))] gap-px border border-white/20 bg-white/20 ${w ? 'grid-cols-2' : 'grid-cols-1'}`}>
       {w && (
@@ -374,7 +423,7 @@ function PhotoFacts({ date, e }: { date: string; e: Evaluation | undefined }) {
       )}
       {e && e.avg !== null ? (
         <FactPanel
-          title="Scores this round"
+          title={image.takenOn ? `Scores, ${fmtDate(e.date)} round` : 'Scores this round'}
           rows={[
             ...CATEGORIES.map((cat) => ({ label: cat.label, value: e[cat.key]?.toFixed(1) ?? '—' })),
             { label: 'Average', value: e.avg.toFixed(1), strong: true },
@@ -383,8 +432,10 @@ function PhotoFacts({ date, e }: { date: string; e: Evaluation | undefined }) {
         />
       ) : (
         <div className="bg-black p-3">
-          <p className="font-sans text-[0.8125rem] uppercase tracking-[.05em] text-white">Scores this round</p>
-          <p className="mt-2 text-sm text-white/70">Not yet scored this round</p>
+          <p className="font-sans text-[0.8125rem] uppercase tracking-[.05em] text-white">
+            {!e ? 'Scores' : image.takenOn ? `Scores, ${fmtDate(e.date)} round` : 'Scores this round'}
+          </p>
+          <p className="mt-2 text-sm text-white/70">{e ? 'Not yet scored this round' : 'Photo only: the plants weren\u2019t scored on this day'}</p>
         </div>
       )}
     </div>

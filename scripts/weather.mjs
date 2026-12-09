@@ -11,7 +11,7 @@ const OUT = 'data/weather.json';
 const dates = new Set();
 for (const file of ['data/trials.json', 'data/trials.mock.json']) {
   const data = JSON.parse(await readFile(file, 'utf8').catch(() => '{"cultivars":[]}'));
-  for (const c of data.cultivars) for (const img of c.images) dates.add(img.date);
+  for (const c of data.cultivars) for (const img of c.images) dates.add(img.takenOn ?? img.date);
 }
 const wanted = [...dates].sort();
 if (!wanted.length) {

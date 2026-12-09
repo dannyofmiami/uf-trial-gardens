@@ -84,7 +84,8 @@ const touchesRounds = (edit: CultivarEdit) =>
   !!edit.removedRounds?.length || Object.values(edit.rounds).some((r) => Object.keys(r).length);
 
 // The trial's photos with the admin's changes: a round's hidden spreadsheet photo left out and
-// its uploaded photos added after it, oldest round first like the import.
+// its uploaded photos added after it, oldest round first like the import. A removed round's photo
+// goes too.
 function photosOf(c: Cultivar, edit: CultivarEdit): TrialImage[] {
   const removed = new Set(edit.removedRounds ?? []);
   const rounds = Object.entries(edit.rounds).filter(([date]) => !removed.has(date));
@@ -93,8 +94,9 @@ function photosOf(c: Cultivar, edit: CultivarEdit): TrialImage[] {
     date, url: '', source: '', mirrored: true,
     local: photoPath(c.id, file), thumb: photoPath(c.id, thumbName(file)),
   })));
-  if (!hidden.size && !uploaded.length) return c.images;
-  return [...c.images.filter((i) => !hidden.has(i.date)), ...uploaded].sort((a, b) => a.date.localeCompare(b.date));
+  // a removed round takes its photo with it (it would otherwise show as a photo-only day)
+  if (!hidden.size && !removed.size && !uploaded.length) return c.images;
+  return [...c.images.filter((i) => !hidden.has(i.date) && !removed.has(i.date)), ...uploaded].sort((a, b) => a.date.localeCompare(b.date));
 }
 
 // The trial's own fields, plus its summary (latest round, AVG, count) when rounds changed.

@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import {
-  photoSrc, latestMirroredImage, fmtDate, type Cultivar, type TrialImage,
+  photoSrc, latestMirroredImage, fmtDate, takenOn, type Cultivar, type TrialImage,
 } from '@/lib/data';
 import { BrandIcon } from '@/components/Brand';
 
@@ -77,7 +77,7 @@ export default function TrialPhoto(props: {
     // eslint-disable-next-line @next/next/no-img-element
     <img
       src={photoSrc(urls[attempt])}
-      alt={`${c.name} (${c.genus}) growing in the trial beds at Homestead${img ? `, photographed ${fmtDate(img.date)}` : ''}`}
+      alt={`${c.name} (${c.genus}) growing in the trial beds at Homestead${img ? `, photographed ${fmtDate(takenOn(img))}` : ''}`}
       loading="lazy"
       decoding="async"
       onError={() => setAttempt((n) => n + 1)}
