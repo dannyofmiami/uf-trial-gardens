@@ -18,6 +18,11 @@ const OUT = resolve('./data/trials.json');
 const SPONSORS = resolve('./data/sponsors.json');
 // outside the repo, next to the source spreadsheets -- same place as missing-photos.txt
 const IMAGE_WARNINGS_OUT = resolve('../../data/image-link-warnings.txt');
+// the day each photo was really taken, from its Dropbox folder (npm run dropbox:dates)
+const PHOTO_DATES = resolve('./data/photo-dates.json');
+const photoDates = fs.existsSync(PHOTO_DATES)
+  ? JSON.parse(readFileSync(PHOTO_DATES, 'utf8'))
+  : { shoots: {}, photos: {} };
 
 const slug = (s) =>
   String(s).toLowerCase().trim()
@@ -95,12 +100,25 @@ for (const sheetName of wb.SheetNames) {
     // is naturally scoped to the date it was taken -- record that instead of losing it.
     const img = clean(row['PLANT IMAGE 1']);
     const raw = dropboxRaw(img);
-    if (raw && !c.images.some((i) => i.date === date)) {
+    // A link can point into another day's shoot folder (see scripts/photo-dates.mjs).
+    // If the company had no shoot on the sheet's day, the nearest shoot's photo stands in
+    // for the round and keeps the day it was taken (takenOn). If it did have one, the
+    // photo isn't this round's: it goes under its own day, as a photo without scores.
+    const shot = raw && photoDates.photos[raw];
+    let photoDate = date;
+    let takenOn = null;
+    if (shot && shot.takenOn !== date) {
+      if (photoDates.shoots[shot.company]?.includes(date)) photoDate = shot.takenOn;
+      else takenOn = shot.takenOn;
+    }
+    if (raw && !c.images.some((i) => i.date === photoDate)) {
       c.images.push({
-        date,
+        date: photoDate,
+        ...(takenOn ? { takenOn } : {}),
+        ...(photoDate !== date ? { sheet: date } : {}),   // the tab it's listed on
         url: raw,
         source: raw,                 // import-photos matches on the filename in this link
-        local: `/plants/${id}--${date}.jpg`,
+        local: `/plants/${id}--${photoDate}.jpg`,
         mirrored: false,
       });
     }

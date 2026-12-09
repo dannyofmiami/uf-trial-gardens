@@ -90,7 +90,9 @@ if (dateArg) console.log(`restricted to evaluation date ${dateArg}\n`);
 const jobs = [];
 for (const c of data.cultivars) {
   c.images.forEach((img) => {
-    if (dateArg && img.date !== dateArg) return;
+    // staged by the sheet it's listed on, which for a photo from another day's shoot
+    // isn't its own date (see import-xlsx.mjs)
+    if (dateArg && img.date !== dateArg && img.sheet !== dateArg) return;
     const wanted = originalName(img.source) ?? originalName(img.url);
     jobs.push({
       cultivar: c,

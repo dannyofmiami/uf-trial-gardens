@@ -129,22 +129,27 @@ test.describe('research team updates', () => {
     await expect(scan).toHaveURL(new RegExp(`/trial-gardens/${ID}/$`));
   });
 
-  test('QR label sheet: each label holds its trial\'s link', async ({ page, context, baseURL }) => {
+  test('QR labels: both label types hold the trial\'s link', async ({ page, context, baseURL }) => {
     await memoryEdits(context);
     await signIn(page);
     await page.getByRole('tab', { name: 'QR labels' }).click();
+    await page.getByRole('radio', { name: /Choose trials/ }).check();
     await page.getByLabel('Find trials to label').fill('Akila');
     await page.getByRole('checkbox', { name: new RegExp(`${NAME}.*`) }).first().check();
-    const label = page.locator(`li[data-trial="${ID}"]`).first();
-    await expect(label).toContainText(NAME);
-    const svg = await label.getByRole('img', { name: `QR code for ${NAME}` }).innerHTML();
     // the build under test has no NEXT_PUBLIC_SITE_URL, so links use the production address
     const expected = await QRCode.toString(`https://trialgardens.ifas.ufl.edu/q/?t=${ID}`, { type: 'svg', margin: 0, errorCorrectionLevel: 'M' });
     // same modules drawn (the browser re-serializes the markup, so compare the paths)
     const paths = (markup: string) => [...markup.matchAll(/ d="([^"]+)"/g)].map((m) => m[1]);
-    expect(paths(svg)).toEqual(paths(expected));
-    expect(paths(svg).length).toBe(2);
-    await expect(page.getByRole('button', { name: 'Print labels' })).toBeEnabled();
+    for (const kind of [/Signage label/, /Production label/]) {
+      await page.getByRole('radio', { name: kind }).check();
+      const label = page.locator(`#panel-labels article[data-trial="${ID}"]`);
+      await expect(label).toContainText(NAME);
+      await expect(label.getByRole('img', { name: `QR code for ${NAME}` }).locator('svg')).toHaveCount(1);
+      const svg = await label.getByRole('img', { name: `QR code for ${NAME}` }).innerHTML();
+      expect(paths(svg)).toEqual(paths(expected));
+      expect(paths(svg).length).toBe(2);
+      await expect(page.getByRole('button', { name: 'Print labels' })).toBeEnabled();
+    }
     expect(baseURL).toBeTruthy();
   });
 });

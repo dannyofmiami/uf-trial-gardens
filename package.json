@@ -19,7 +19,8 @@
     "photos": "node scripts/import-photos.mjs",
     "weather": "NODE_USE_ENV_PROXY=1 node scripts/weather.mjs",
     "dropbox:auth": "NODE_USE_ENV_PROXY=1 node --env-file-if-exists=.env.local scripts/dropbox-auth.mjs",
-    "dropbox:photos": "NODE_USE_ENV_PROXY=1 node --env-file-if-exists=.env.local scripts/dropbox-photos.mjs"
+    "dropbox:photos": "NODE_USE_ENV_PROXY=1 node --env-file-if-exists=.env.local scripts/dropbox-photos.mjs",
+    "dropbox:dates": "NODE_USE_ENV_PROXY=1 node --env-file-if-exists=.env.local scripts/photo-dates.mjs"
   },
   "dependencies": {
     "next": "^15.5.0",

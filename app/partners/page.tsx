@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { share } from '@/lib/share';
 import { withBase } from '@/lib/data';
 import { PageHeader, Section } from '@/components/Ui';
+import { INDUSTRY_PARTNERS, PLANT_SOURCES, type Participant } from '@/lib/partners';
 
 export const metadata: Metadata = {
   title: 'Participants',
@@ -12,24 +13,7 @@ export const metadata: Metadata = {
   }),
 };
 
-// Logos only, in two groups. The files are the ones each company supplied (December 2026),
-// trimmed and saved as WebP in public/partners; Selecta's still comes from its own site.
-// To add an industry partner: put its logo in public/partners/ and add a line below.
-type Participant = { name: string; logo: string };
-
-const PLANT_SOURCES: Participant[] = [
-  { name: 'Ball FloraPlant', logo: '/partners/ballfloral.webp' },
-  { name: 'Benary', logo: '/partners/benary.webp' },
-  { name: 'Danziger', logo: '/partners/danziger.webp' },
-  { name: 'Dümmen Orange', logo: '/partners/dummen-orange.webp' },
-  { name: 'PanAmerican Seed', logo: '/partners/panamerican.webp' },
-  { name: 'Selecta', logo: '/partners/selecta.svg' },
-];
-
-const INDUSTRY_PARTNERS: Participant[] = [
-  { name: 'Amerigrow-McGill', logo: '/partners/amerigrow-mcgill.webp' },
-  { name: "Harrell's", logo: '/partners/harrells.webp' },
-];
+// Logos only, in two groups (the lists are in lib/partners.ts).
 
 export default function Participants() {
   return (

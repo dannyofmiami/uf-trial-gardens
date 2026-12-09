@@ -8,9 +8,10 @@ import { ADMIN_DEMO } from '@admin-demo';
 import { call, storage, Field } from '@/components/admin/shared';
 import CultivarEditor from '@/components/admin/CultivarEditor';
 import QrLabels from '@/components/admin/QrLabels';
+import TrialImport from '@/components/admin/TrialImport';
 
 type FieldErrors = Partial<Record<keyof Banner, string>>;
-type Tab = 'cultivars' | 'labels' | 'banner';
+type Tab = 'cultivars' | 'import' | 'labels' | 'banner';
 
 export default function AdminPanel() {
   const [token, setToken] = useState<string | null>(null);
@@ -46,6 +47,7 @@ function SignedIn({ token, onSignOut, openId }: { token: string; onSignOut: (mes
   const [tab, setTab] = useState<Tab>('cultivars');
   const tabs: { id: Tab; label: string }[] = [
     { id: 'cultivars', label: 'Cultivars' },
+    { id: 'import', label: 'CSV import' },
     { id: 'labels', label: 'QR labels' },
     { id: 'banner', label: 'Home page banner' },
   ];
@@ -77,6 +79,9 @@ function SignedIn({ token, onSignOut, openId }: { token: string; onSignOut: (mes
       {/* both stay mounted, so switching tabs never loses unsaved work */}
       <div role="tabpanel" id="panel-cultivars" aria-labelledby="tab-cultivars" hidden={tab !== 'cultivars'}>
         <CultivarEditor token={token} onSignOut={onSignOut} openId={openId} />
+      </div>
+      <div role="tabpanel" id="panel-import" aria-labelledby="tab-import" hidden={tab !== 'import'}>
+        <TrialImport token={token} onSignOut={onSignOut} />
       </div>
       <div role="tabpanel" id="panel-labels" aria-labelledby="tab-labels" hidden={tab !== 'labels'}>
         <QrLabels />

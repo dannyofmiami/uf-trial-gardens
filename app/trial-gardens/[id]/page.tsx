@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { cultivars, fmtDate, getCultivar, getEvaluations, latestMirroredImage, meta } from '@/lib/data';
+import { cultivars, fmtDate, getCultivar, getEvaluations, latestMirroredImage, meta, takenOn } from '@/lib/data';
 import { absoluteUrl, share } from '@/lib/share';
 import CultivarDetail from '@/components/CultivarDetail';
 
@@ -23,7 +23,7 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
       title,
       description: `Trial performance for ${c.name} (${c.genus}), supplied by ${c.supplier ?? 'an unrecorded supplier'}. ${c.evaluationCount} evaluations at the UF/IFAS Public Trial Gardens, Homestead, FL.`,
       path: `/trial-gardens/${c.id}/`,
-      image: photo && { url: absoluteUrl(photo.local), alt: `${c.name} (${c.genus}), ${fmtDate(photo.date)}` },
+      image: photo && { url: absoluteUrl(photo.local), alt: `${c.name} (${c.genus}), ${fmtDate(takenOn(photo))}` },
     }),
   };
 }

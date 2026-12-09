@@ -9,7 +9,9 @@ export type Scores = {
 };
 
 export type TrialImage = {
-  date: string;      // ISO date of the evaluation this photo was taken for
+  date: string;      // ISO date of the round this photo is for; a day with no round is a photo-only day
+  takenOn?: string;  // the day it was taken, when the company had no shoot on the round's day
+  sheet?: string;    // the spreadsheet tab it's listed on, when that isn't `date` (scripts/photo-dates.mjs)
   url: string;       // dropbox link, rewritten with raw=1
   source: string;    // original link from the sheet; import-photos matches on its filename
   local: string;     // /plants/<id>--<date>.webp once imported
@@ -121,6 +123,15 @@ export const imageForDate = (c: Cultivar, date: string): TrialImage | undefined 
 // every photo of one round that can be shown, in order
 export const imagesForDate = (c: Cultivar, date: string): TrialImage[] =>
   c.images.filter((i) => i.date === date && i.mirrored);
+
+// the day a photo was taken, whose weather it's shown with
+export const takenOn = (i: TrialImage) => i.takenOn ?? i.date;
+
+// days with photos but no round: another shoot's photos, shown without scores
+export const photoOnlyDates = (c: Cultivar, evals: Pick<Evaluation, 'date'>[]) => {
+  const rounds = new Set(evals.map((e) => e.date));
+  return [...new Set(c.images.filter((i) => i.mirrored && !rounds.has(i.date) && !isDeadOn(c, i.date)).map((i) => i.date))];
+};
 
 // Where to load a photo from. Normally the site's own copy; the browser-only admin demo
 // keeps its uploads in this browser instead and registers them here (lib/admin-demo.ts).

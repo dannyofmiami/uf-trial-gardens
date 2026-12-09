@@ -1,7 +1,7 @@
 {
   "source": "FAWN Homestead station (440)",
   "sourceUrl": "https://fawn.ifas.ufl.edu/",
-  "fetchedAt": "2026-10-09T17:43:33.740Z",
+  "fetchedAt": "2026-12-09T06:15:32.828Z",
   "days": {
     "2026-01-13": {
       "highF": 73.1,
@@ -17,12 +17,26 @@
       "humidityPct": 83,
       "dli": 31
     },
+    "2026-02-23": {
+      "highF": 65.1,
+      "lowF": 42.6,
+      "rainIn": 0,
+      "humidityPct": 53,
+      "dli": 44
+    },
     "2026-03-10": {
       "highF": 84.6,
       "lowF": 65,
       "rainIn": 0,
       "humidityPct": 83,
       "dli": 42
+    },
+    "2026-03-25": {
+      "highF": 81,
+      "lowF": 56.6,
+      "rainIn": 0,
+      "humidityPct": 77,
+      "dli": 49
     },
     "2026-04-07": {
       "highF": 81.3,
@@ -31,12 +45,26 @@
       "humidityPct": 87,
       "dli": 27
     },
+    "2026-04-21": {
+      "highF": 78.5,
+      "lowF": 69.8,
+      "rainIn": 0,
+      "humidityPct": 69,
+      "dli": 48
+    },
     "2026-05-06": {
       "highF": 88,
       "lowF": 70.2,
       "rainIn": 0,
       "humidityPct": 81,
       "dli": 44
+    },
+    "2026-05-19": {
+      "highF": 84.1,
+      "lowF": 75,
+      "rainIn": 0.17,
+      "humidityPct": 87,
+      "dli": 26
     }
   }
 }
